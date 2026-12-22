@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -69,6 +71,39 @@ func TestNextPageOutsideAPI(t *testing.T) {
 	})
 	if _, err := c.LabelEvents(t.Context(), 7, ApprovalLabel); err == nil {
 		t.Error("API 주소 밖의 다음 페이지가 오류가 아님")
+	}
+}
+
+// 앞선 push 사용자는 뒤 페이지에 있을 수 있다.
+func TestPushesFollowsPages(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusBadGateway} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			var self string
+			c, url := serve(t, "token", func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("after") == "x" {
+					w.WriteHeader(status)
+					_, _ = io.WriteString(w, `[{"after":"1","actor":{"login":"first"}}]`)
+					return
+				}
+				if q := r.URL.Query(); q.Get("ref") != "refs/heads/feat/x" || q.Get("direction") != "desc" {
+					t.Errorf("activity 조회 %q", r.URL.RawQuery)
+				}
+				w.Header().Set("Link", fmt.Sprintf(`<%s%s?after=x>; rel="next"`, self, r.URL.Path))
+				_, _ = io.WriteString(w, `[{"after":"2","actor":{"login":"second"}}]`)
+			})
+			self = url
+			got, err := c.Pushes(t.Context(), "fork/r", "feat/x")
+			if status != http.StatusOK {
+				if err == nil {
+					t.Error("둘째 페이지 실패가 오류가 아님")
+				}
+				return
+			}
+			want := []Push{{SHA: "2", Actor: "second"}, {SHA: "1", Actor: "first"}}
+			if err != nil || !slices.Equal(got, want) {
+				t.Errorf("pushes=%+v err=%v", got, err)
+			}
+		})
 	}
 }
 
