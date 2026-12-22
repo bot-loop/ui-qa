@@ -38,13 +38,14 @@
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
 | `.github/CODEOWNERS` | 화면 테스트, 검사기, `.github/`의 소유자 | 있음 |
-| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `agentdefs`, `heal` 명령 | 있음 |
+| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal` 명령 | 있음 |
 | `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
 | `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
 | `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
 | `e2e/.claude/agents/`, `e2e/.mcp.json`, `e2e/specs/` | Playwright Test Agents 정의 | 있음 |
 | `judge/` | 서버 로그 대조와 화면 비교 판정. 예시 기대값은 `judge/testdata/` | 있음 |
 | `evidence/` | TC별 trace, 영상, 서버 로그, 판정 보관 | 있음 |
+| `runrecord/` | TC 실행을 `record.Span`으로 만들어 JSON Lines에 남김 | 있음 |
 | `triage/` | 실패 원인 분류와 집계 | 계획 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML) | 계획 |
 | `e2e/` | Playwright 프로젝트(TypeScript). seed 테스트 `tests/seed.spec.ts` | 있음 |
@@ -143,6 +144,34 @@ out/<실행 id>/<TC id>/
 - 보관 기간 14일(`ci.yml`의 `EVIDENCE_RETENTION_DAYS`). 로컬 `out/`은 자동으로 지우지 않음
 - 공개 저장소의 artifact는 로그인한 사람이 받을 수 있음. 합성 데이터만 쓰는 데모라서 허용
 
+## 실행 기록
+
+```sh
+go run ./cmd/uiqa record --run <실행 id> --trigger <human|schedule|interject|bot> --bot-version <커밋> \
+  --repository <소유자/저장소> [--pr <번호>] [--base <커밋> --head <커밋>] [--output-base <URL>] [--out out/spans.jsonl]
+```
+
+- `judge` 뒤에 실행. TC 하나에 `bot-record` v0.1.1의 `record.Span` 한 줄을 `out/spans.jsonl` 끝에 붙임
+
+| 속성 | 값 |
+|---|---|
+| `bot.id`, `bot.data_scope` | `ui-qa`, `internal` |
+| `bot.version`, `bot.trigger` | `--bot-version`, `--trigger`. CI는 실행한 커밋, 이벤트 계정이 `Bot`이면 `bot` 아니면 `human` |
+| `bot.task_key` | `ui-qa/<TC id>` |
+| `bot.execution_status` | `pass`·`fail`은 `success`, `undecidable`·`needs_check`는 `undecidable`, Playwright `timedOut`은 `timeout` |
+| `bot.repository`, `bot.pr_number`, `bot.review_sha` | `--pr`가 있을 때. `review_sha`는 `--head` |
+| `bot.expected_source`, `bot.rule_version` | 기대값이 있으면 `human`과 기대값 파일 digest |
+| `bot.output_ref` | `--output-base`가 URL이면 `<base>#<TC id>`, 폴더면 `<base>/<TC id>`, 없으면 넣지 않음 |
+| `bot.latency_ms` | 테스트 시간 |
+| `bot.uiqa.tc_id`, `bot.uiqa.attempt`, `bot.uiqa.verdict` | TC id, 재시도 번호, 화면 판정 |
+| `bot.uiqa.reason` | 첫 이유 코드. 통과면 없음 |
+| `bot.uiqa.assertguard` | `--base`·`--head`를 주면 `pass`나 `violation`, 없으면 `not_run` |
+
+- 로그 원문, 화면 문구, 오류 문구는 넣지 않음
+- 판정 결과가 없거나 읽지 못하거나 TC가 0개면 `ui-qa/run`, `failure`, `no_results` span 하나를 남기고 3
+- 종료 코드: 0 기록함(판정과 무관), 2 인자 오류, 3 판정 결과 없음 또는 단언 검사 실패(단언 검사 실패는 한 줄도 쓰지 않음), 4 `Validate` 실패(한 줄도 쓰지 않음)나 파일 쓰기 실패
+- CI artifact `ui-qa-spans-<실행 id>`. 보관 기간은 증거와 같음
+
 ## 단언 보호 검사
 
 ```sh
@@ -215,8 +244,9 @@ go run ./cmd/uiqa report-check --run <실행 id>   # skip, test.fail, 빈 실행
 
 ## 다른 저장소와 연결
 
-- `bot-record`: 실행마다 `record.Span`을 남기고 봇 ID를 `reconcile` 기대 목록에 등록한다. 가상 고객 실행은 `bot.data_scope=customer`로 남기고, 기록 검사가 외부 모델 사용을 거부한다
+- `bot-record`: TC 실행마다 `record.Span`을 남긴다(「실행 기록」). 가상 고객 실행은 `bot.data_scope=customer`로 남기고, 기록 검사가 외부 모델 사용을 거부한다
 - `bot-approval`: 쓰지 않는다. TC 승인과 단언 변경 승인은 사람이 GitHub PR 라벨(`단언-승인`), 리뷰, CODEOWNERS로 처리한다
+- `bot-runtime`: 봇 정의 `bots/ui-qa/bot.yaml`을 등록한다. 대사 기대 목록은 bot-runtime#30이 정의에서 만든다
 - `bot-guard`: Test Agents와 가상 고객 실행기를 가두는 샌드박스 런처
 
 ## 검증
@@ -243,6 +273,8 @@ go test -race ./...
 - 확인한 것(화면 테스트): macOS arm64(Node 24.21.0)에서 seed 테스트 통과, `x-test-id`가 화면 이동, 페이지 안 `fetch`, `request` fixture 요청의 서버 로그에 남음
 - 확인한 것(서버 로그 판정): 로그·기대값·화면 fixture와 데모 처리기가 쓴 로그의 판정(`go test -race ./...`, macOS arm64), seed 실행의 `demo-open`이 `needs_check`(`no_expectation`). 저장소 밖 사본에서 실제 Playwright 화면 첨부가 `no_baseline`, 같은 실행 방식의 두 번째 화면이 `pass`
 - 못 한 것(서버 로그 판정): 실제 서비스에서 로그가 늦게 도착하는 경우, ubuntu 러너에서 같은 화면을 두 번 찍을 때의 픽셀 차이, 사람이 정한 기대값과 기준 화면(#14)
+- 확인한 것(실행 기록): span의 `Validate` 통과와 명령의 종료 코드(`go test -race ./...`, macOS arm64), seed 실행의 `record`가 `needs_check` span 한 줄을 남김
+- 못 한 것(실행 기록): 대사 불일치 0건. 기대 목록(bot-runtime#30)과 span을 모으는 곳이 아직 없음
 - 확인한 것(증거 보관): fixture 테스트(`go test -race ./...`, macOS arm64), seed 실행의 `demo-open/` 폴더 생성
 - 못 한 것(증거 보관): 14일 뒤 artifact의 실제 삭제(설정값만 확인)
 - 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함

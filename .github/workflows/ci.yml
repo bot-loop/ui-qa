@@ -68,11 +68,35 @@ jobs:
         if: ${{ !cancelled() }}
         run: go run ./cmd/uiqa evidence --run "$UIQA_RUN_ID"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: evidence_upload
         if: ${{ !cancelled() }}
         with:
           name: ui-qa-evidence-${{ env.UIQA_RUN_ID }}
           path: |
             out/${{ env.UIQA_RUN_ID }}/
             !out/${{ env.UIQA_RUN_ID }}/_raw/artifacts/
+          if-no-files-found: error
+          retention-days: ${{ env.EVIDENCE_RETENTION_DAYS }}
+      # TC마다 record.Span 한 줄. push 실행은 비교할 커밋이 없어 assertguard가 not_run이다.
+      - name: 실행 기록
+        if: ${{ !cancelled() }}
+        env:
+          TRIGGER: ${{ github.event.sender.type == 'Bot' && 'bot' || 'human' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARTIFACT_URL: ${{ steps.evidence_upload.outputs.artifact-url }}
+        run: |
+          args=(--run "$UIQA_RUN_ID" --trigger "$TRIGGER" --bot-version "$GITHUB_SHA"
+            --repository "$GITHUB_REPOSITORY" --output-base "$ARTIFACT_URL")
+          if [ -n "$PR_NUMBER" ]; then
+            args+=(--pr "$PR_NUMBER" --base "$BASE_SHA" --head "$HEAD_SHA")
+          fi
+          go run ./cmd/uiqa record "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ui-qa-spans-${{ env.UIQA_RUN_ID }}
+          path: out/spans.jsonl
           if-no-files-found: error
           retention-days: ${{ env.EVIDENCE_RETENTION_DAYS }}
