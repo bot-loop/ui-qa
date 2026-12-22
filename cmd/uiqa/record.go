@@ -108,19 +108,7 @@ func loadResults(runID string) ([]judge.Result, error) {
 
 // assertguardResult는 cmd/assertguard check와 같이 merge-base와 head를 비교한다.
 func assertguardResult(ctx context.Context, base, head string) (string, error) {
-	from, err := guard.MergeBase(ctx, ".", base, head)
-	if err != nil {
-		return "", err
-	}
-	before, err := guard.LoadCommit(ctx, ".", from)
-	if err != nil {
-		return "", err
-	}
-	after, err := guard.LoadCommit(ctx, ".", head)
-	if err != nil {
-		return "", err
-	}
-	report, err := guard.Check(ctx, before, after)
+	report, err := guard.CheckCommits(ctx, ".", base, head)
 	if err != nil {
 		return "", err
 	}

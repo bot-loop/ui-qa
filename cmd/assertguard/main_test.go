@@ -89,6 +89,25 @@ func TestCheckViolation(t *testing.T) {
 	}
 }
 
+func TestCheckCaseApproved(t *testing.T) {
+	repo(t, base, base)
+	if err := os.Mkdir("tc", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("tc/demo-order.yaml", []byte("status: approved\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "tc"}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	code, _, stderr := assertguard(t, "check", "--base", "HEAD~1", "--head", "HEAD")
+	if code != exitFail || !strings.Contains(stderr, `위반 case_approved "tc/demo-order.yaml":1`) {
+		t.Errorf("종료 코드 %d: %s", code, stderr)
+	}
+}
+
 func TestCheckExitCodes(t *testing.T) {
 	repo(t, base, base)
 	missing := filepath.Join(t.TempDir(), "none", "r.json")

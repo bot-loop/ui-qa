@@ -26,7 +26,9 @@ const usage = `사용법: uiqa report-check --run <실행 id>
        uiqa record --run <실행 id> --trigger <human|schedule|interject|bot> --bot-version <커밋> --repository <소유자/저장소>
                    [--pr <번호>] [--base <커밋> --head <커밋>] [--output-base <URL>] [--out <파일>]
        uiqa agentdefs --dir <폴더>
-       uiqa heal --run <실행 id> --base <커밋> --policy <파일> --launcher <bot-guard 경로>`
+       uiqa heal --run <실행 id> --base <커밋> --policy <파일> --launcher <bot-guard 경로>
+       uiqa tc lint [--tc <폴더>]
+       uiqa run --run <실행 id> [--tc <폴더>] [--seed-when-empty]`
 
 var runIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
@@ -52,6 +54,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return agentdefs(ctx, args[1:], stdout, stderr)
 		case "heal":
 			return healCommand(ctx, args[1:], stdout, stderr)
+		case "tc":
+			return tcCommand(ctx, args[1:], stdout, stderr)
+		case "run":
+			return runCommand(ctx, args[1:], stdout, stderr)
 		}
 	}
 	return usageError(stderr)

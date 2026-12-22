@@ -42,7 +42,8 @@
 export UIQA_RUN_ID=<실행 id>
 go build -o /srv/uiqa-demo ./cmd/demo
 export UIQA_DEMO_BIN=/srv/uiqa-demo
-(cd e2e && npm ci && npx playwright test)          # 실패한 실행을 남김
+(cd e2e && npm ci)
+go run ./cmd/uiqa run --run "$UIQA_RUN_ID" --seed-when-empty   # 실패한 실행을 남김
 go build -o bin/uiqa ./cmd/uiqa
 bin/uiqa heal --run "$UIQA_RUN_ID" --base HEAD --policy <정책 파일> --launcher <bot-guard 경로>
 ```
@@ -66,6 +67,7 @@ bin/uiqa heal --run "$UIQA_RUN_ID" --base HEAD --policy <정책 파일> --launch
 
 - 산출물은 `out/<실행 id>/_heal/`의 `heal.json`, `proposal.patch`. PR은 사람이 `git apply`로 올림
 - 다시 실행은 샌드박스 밖. 수리 검사를 통과한 선택자 리터럴만 옮긴 새 폴더에서 돌림
+- 다시 실행하는 테스트는 실패한 실행의 보고서에 있는 것만(`--grep`)
 - `_heal/work`가 있으면 실행하지 않음. 다시 하려면 `_heal/`을 지움
 
 ## 확인하지 못한 것

@@ -23,6 +23,8 @@ const (
 	codeAdded              = "added"
 	codeOther              = "other"
 	codeOutsideRepair      = "outside_repair"
+	codeCaseApproved       = "case_approved"
+	codeCaseDraft          = "case_draft"
 )
 
 // Finding은 규칙 하나에 걸린 자리다. Before와 After는 PR에서 온 문구다.
@@ -38,7 +40,7 @@ type Finding struct {
 type Report struct {
 	Violations []Finding `json:"violations"`
 	Selectors  []Finding `json:"selectors"` // action_selector
-	Review     []Finding `json:"review"`    // added, other
+	Review     []Finding `json:"review"`    // added, other, case_draft
 }
 
 func newReport() Report {

@@ -37,8 +37,8 @@
 | `serverlog/` | 서버 로그 한 줄의 형식과 읽기 | 있음 |
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
-| `.github/CODEOWNERS` | 화면 테스트, 검사기, `.github/`의 소유자 | 있음 |
-| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal` 명령 | 있음 |
+| `.github/CODEOWNERS` | 화면 테스트, TC, 실행 선택, 검사기, `.github/`의 소유자 | 있음 |
+| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run` 명령 | 있음 |
 | `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
 | `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
 | `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
@@ -47,13 +47,15 @@
 | `evidence/` | TC별 trace, 영상, 서버 로그, 판정 보관 | 있음 |
 | `runrecord/` | TC 실행을 `record.Span`으로 만들어 JSON Lines에 남김 | 있음 |
 | `triage/` | 실패 원인 분류와 집계 | 계획 |
-| `tc/` | 사람용·에이전트용 TC 정의(YAML) | 계획 |
+| `tc/` | 사람용·에이전트용 TC 정의(YAML). 형식과 승인 절차는 `tc/README.md` | 형식만 있음 |
+| `testcase/` | TC 파일 읽기와 검사 | 있음 |
+| `runner/` | 승인된 에이전트용 TC 선택과 Playwright 실행 | 있음 |
 | `e2e/` | Playwright 프로젝트(TypeScript). seed 테스트 `tests/seed.spec.ts` | 있음 |
 | `e2e/expect/` | 기대값. 사람만 수정 | 계획 |
 | `config_test.go` | `e2e/` 설정과 CI `e2e` job의 안전장치 검사 | 있음 |
 | `demo/` | 로컬 확인용 데모 웹앱과 구조화 서버 로그 | 있음 |
 | `experiments/virtual-users/` | 가상 고객 실험 | 계획 |
-| `docs/` | 설계 메모, 측정 결과. v0.1 구현 계약은 `docs/design/v0.1.md` | 있음 |
+| `docs/` | 설계 메모, 측정 결과. v0.1 구현 계약은 `docs/design/v0.1.md`, v0.2는 `docs/design/v0.2.md` | 있음 |
 
 ## 데모 서버
 
@@ -73,8 +75,13 @@ cd e2e
 npm ci
 npx playwright install chromium
 npx tsc --noEmit
-npx playwright test
+cd ..
+go run ./cmd/uiqa tc lint
+go run ./cmd/uiqa run --run <실행 id> --seed-when-empty
 ```
+
+- `uiqa run`은 `audience: agent`이고 `status: approved`인 TC의 테스트만 실행함. 승인된 TC가 0개면 seed만 실행(`--seed-when-empty`가 없으면 3). 형식과 종료 코드는 `tc/README.md`
+- 초안 테스트를 만드는 사람은 `e2e/`에서 `npx playwright test`를 직접 씀. CI는 `uiqa run`만 씀
 
 | 환경 변수 | 기본값 | 뜻 |
 |---|---|---|
@@ -178,7 +185,7 @@ go run ./cmd/uiqa record --run <실행 id> --trigger <human|schedule|interject|b
 go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 ```
 
-- merge-base와 head의 파일 내용을 비교. 보호 경로는 `e2e/tests/**`, `e2e/expect/**`, `e2e/playwright.config.ts`
+- merge-base와 head의 파일 내용을 비교. 보호 경로는 `e2e/tests/**`, `e2e/expect/**`, `e2e/playwright.config.ts`. `tc/**`는 승인 상태를 검사(`tc/README.md`는 제외)
 - 결과 JSON(`violations`, `selectors`, `review`)은 stdout, `--json`을 주면 파일. 위반 요약은 stderr
 - 종료 코드: 0 통과, 1 위반, 2 인자 오류, 3 확인 실패(git 실패, 없는 커밋, 심볼릭 링크, 서브모듈), 4 결과 저장 실패
 - `go run`은 0이 아닌 종료 코드를 1로 바꿈. 코드를 구분하는 호출은 빌드한 파일로 실행
@@ -195,7 +202,9 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 | `disabled_test` | 새 줄의 `skip`, `fixme`, `only`, `fail`. 주석을 풀어 살아난 줄 포함 | 위반 |
 | `expect_binding` | `expect`나 `test`를 묶는 줄의 변경. 새 파일의 `./fixtures` import는 허용 | 위반 |
 | `assertion_selector` | 행동 문장이 아닌 곳의 선택자 변경, 검증에 쓰는 이름의 선언이나 대입 변경(값 포함) | 위반 |
-| `unreadable` | 토큰으로 나누지 못함. HTML 주석 표기, 식별자 이스케이프, `/`가 나눗셈인지 정하지 못하는 자리 포함 | 위반 |
+| `unreadable` | 토큰으로 나누지 못함. HTML 주석 표기, 식별자 이스케이프, `/`가 나눗셈인지 정하지 못하는 자리 포함. TC는 앞이나 뒤의 `status`를 읽지 못함, `*.yaml`이 아닌 파일 | 위반 |
+| `case_approved` | `tc/` 파일의 추가, 수정, 삭제에서 앞이나 뒤가 `status: approved` | 위반 |
+| `case_draft` | `tc/` 파일의 앞뒤가 모두 `draft`(또는 없음) | 허용, `review`에 표시 |
 | `action_selector` | 행동 문장의 선택자만 바뀜 | 허용, `selectors`에 표시 |
 | `added` | 새 줄만 있음 | 허용, `review`에 표시 |
 | `other` | 그 밖의 기존 줄 변경 | 허용, `review`에 표시 |
@@ -258,7 +267,7 @@ golangci-lint run ./...
 go test -race ./...
 ```
 
-화면 테스트는 위 「화면 테스트」의 `npm ci`, `npx tsc --noEmit`, `npx playwright test`.
+화면 테스트는 위 「화면 테스트」의 `npm ci`, `npx tsc --noEmit`, `uiqa tc lint`, `uiqa run`.
 
 ## 확인한 것과 못 한 것
 
@@ -278,3 +287,5 @@ go test -race ./...
 - 확인한 것(증거 보관): fixture 테스트(`go test -race ./...`, macOS arm64), seed 실행의 `demo-open/` 폴더 생성
 - 못 한 것(증거 보관): 14일 뒤 artifact의 실제 삭제(설정값만 확인)
 - 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함
+- 확인한 것(TC 선택): 가짜 `npx`와 fixture로 검사·선택·종료 코드(`go test -race ./...`, macOS arm64), 승인된 TC가 0개인 저장소에서 `uiqa run --seed-when-empty`가 실제 Playwright로 seed만 실행, 저장소 밖 사본에서 describe·태그·정규식 문자가 든 제목의 승인 TC를 실제로 골라 실행
+- 못 한 것(TC 선택): 승인된 TC의 CI 실행(#14 뒤). 「단언 보호」 워크플로(#4)가 없어 `case_approved`는 PR에서 자동으로 돌지 않음

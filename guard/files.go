@@ -20,6 +20,8 @@ import (
 type Files map[string][]byte
 
 const (
+	casesDir   = "tc/"
+	casesDoc   = "tc/README.md"
 	testsDir   = "e2e/tests/"
 	expectDir  = "e2e/expect/"
 	configFile = "e2e/playwright.config.ts"
@@ -75,11 +77,16 @@ func MergeBase(ctx context.Context, repoDir, base, head string) (string, error) 
 
 // LoadCommit은 커밋의 e2e/ 전체를 읽는다. 보호 경로는 Check가 거른다. 심볼릭 링크와 서브모듈은 오류다.
 func LoadCommit(ctx context.Context, repoDir, commit string) (Files, error) {
+	return loadTree(ctx, repoDir, commit, "e2e")
+}
+
+// loadTree는 커밋의 dir 아래 파일 전체를 읽는다.
+func loadTree(ctx context.Context, repoDir, commit, dir string) (Files, error) {
 	hash, err := resolveCommit(ctx, repoDir, commit)
 	if err != nil {
 		return nil, err
 	}
-	out, err := git(ctx, repoDir, nil, "ls-tree", "-r", "-z", "--full-tree", hash, "--", "e2e")
+	out, err := git(ctx, repoDir, nil, "ls-tree", "-r", "-z", "--full-tree", hash, "--", dir)
 	if err != nil {
 		return nil, err
 	}

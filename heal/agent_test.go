@@ -102,3 +102,22 @@ func TestPlaywrightCanceled(t *testing.T) {
 		t.Error("취소된 실행이 통과함")
 	}
 }
+
+// 수리 뒤에는 실패한 실행이 고른 테스트만 다시 돌린다.
+func TestPlaywrightGrep(t *testing.T) {
+	for grep, want := range map[string]string{
+		"":          "--no-install playwright test\n",
+		"^(?:a b)$": "--no-install playwright test --grep ^(?:a b)$\n",
+	} {
+		fakeNpx(t, `echo "$@"
+mkdir -p ../out/$UIQA_RUN_ID/_raw
+echo '{"config":{"version":"1.66.1"}}' > ../out/$UIQA_RUN_ID/_raw/report.json`)
+		var out bytes.Buffer
+		if _, err := (Playwright{Grep: grep, Stdout: &out}).Test(t.Context(), workDir(t)); err != nil {
+			t.Fatal(err)
+		}
+		if out.String() != want {
+			t.Errorf("Grep %q: 인자 = %q", grep, out.String())
+		}
+	}
+}

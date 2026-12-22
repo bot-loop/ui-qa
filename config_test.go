@@ -195,3 +195,16 @@ func TestEvidenceRetention(t *testing.T) {
 		t.Errorf("artifact 업로드 %d개 가운데 보관 기간을 정한 것 %d개", uploads, limited)
 	}
 }
+
+func TestE2EJobRunsSelectedOnly(t *testing.T) {
+	_, job := e2eJob(t)
+	lint := strings.Index(job, "\n        run: go run ./cmd/uiqa tc lint\n")
+	run := strings.Index(job, "\n        run: go run ./cmd/uiqa run --run \"$UIQA_RUN_ID\" --seed-when-empty\n")
+	if lint < 0 || run < lint {
+		t.Error("e2e job은 uiqa tc lint 뒤에 uiqa run으로 테스트를 실행함")
+	}
+	// 직접 실행하면 승인되지 않은 TC의 테스트도 돈다.
+	if found := regexp.MustCompile(`playwright\s+test`).FindString(job); found != "" {
+		t.Errorf("e2e job이 선택을 거치지 않고 %q를 실행함", found)
+	}
+}

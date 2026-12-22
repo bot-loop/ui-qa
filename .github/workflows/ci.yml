@@ -56,8 +56,11 @@ jobs:
             git diff -- e2e
             exit 1
           fi
-      - run: npx playwright test
-        working-directory: e2e
+      - name: TC 검사
+        run: go run ./cmd/uiqa tc lint
+      # 승인된 에이전트용 TC만 실행한다. 승인된 TC가 없으면 seed만 실행한다.
+      - name: 화면 테스트
+        run: go run ./cmd/uiqa run --run "$UIQA_RUN_ID" --seed-when-empty
       - name: 보고서 검사
         if: ${{ !cancelled() }}
         run: go run ./cmd/uiqa report-check --run "$UIQA_RUN_ID"

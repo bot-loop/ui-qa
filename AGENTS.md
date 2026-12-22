@@ -9,5 +9,5 @@
 - 고객 화면, 행동 기록, 가상 고객 실행 입력은 외부 모델로 보내지 않는다. 입력 가림을 기본값으로 둔다.
 - 모든 실행은 `bot-record`의 `record.Span`으로 남기고 `Validate`를 통과해야 한다.
 - 토큰, 사내 주소, 사내 자료, 실제 고객 데이터는 넣지 않는다. 데모와 테스트는 `demo/`의 합성 데이터만 쓴다. 로컬 서버는 `127.0.0.1`에 포트를 적어 띄운다.
-- 검증 순서: `gofmt -l .` → `go vet ./...` → `golangci-lint run ./...` → `go test -race ./...` → (`e2e/`가 있으면) `npx tsc --noEmit` → `npx playwright test` → 리뷰. 돌려 보지 못한 것은 README의 「확인한 것과 못 한 것」에 적는다.
+- 검증 순서: `gofmt -l .` → `go vet ./...` → `golangci-lint run ./...` → `go test -race ./...` → (`e2e/`가 있으면) `npx tsc --noEmit` → (저장소 루트) `go run ./cmd/uiqa tc lint` → `go run ./cmd/uiqa run --run <실행 id> --seed-when-empty` → 리뷰. 돌려 보지 못한 것은 README의 「확인한 것과 못 한 것」에 적는다.
 - 이슈 제목은 `[영역] 대상 + 작업 명사`, 본문은 개조식(배경 / 할 일 / 완료 조건 / 선행). 커밋과 PR에 이슈 번호를 넣는다.
