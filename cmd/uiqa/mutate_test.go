@@ -141,3 +141,11 @@ func TestMutateCommandExitCodes(t *testing.T) {
 		})
 	}
 }
+
+func TestMutateCommandExpectPath(t *testing.T) {
+	judgeRun(t, openLine, spec{"demo-open", "passed"})
+	writeFile(t, openPath, openExpect)
+	if code, _, stderr := exec("mutate", "--run", "r1", "--expect", "e2e/expcet"); code != exitUsage {
+		t.Errorf("종료 코드 %d: %s", code, stderr)
+	}
+}
