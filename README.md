@@ -32,14 +32,16 @@
 
 | 경로 | 내용 | 상태 |
 |---|---|---|
-| `.github/workflows/ci.yml` | 이 저장소 CI(Go). Playwright job은 이슈로 추가 | 있음 |
+| `.github/workflows/ci.yml` | 이 저장소 CI. Go 검사(`check`)와 화면 테스트(`e2e`) | 있음 |
 | `cmd/demo/` | 데모 서버 실행. `--addr 127.0.0.1:<포트> --log <파일>` | 있음 |
 | `serverlog/` | 서버 로그 한 줄의 형식 | 있음 |
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사기 | 계획 |
 | `judge/` | 서버 로그 대조 판정 | 계획 |
 | `triage/` | 실패 원인 분류와 집계 | 계획 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML) | 계획 |
-| `e2e/` | Playwright 프로젝트(TypeScript), `e2e/expect/`는 사람만 수정 | 계획 |
+| `e2e/` | Playwright 프로젝트(TypeScript). seed 테스트 `tests/seed.spec.ts` | 있음 |
+| `e2e/expect/` | 기대값. 사람만 수정 | 계획 |
+| `config_test.go` | `e2e/` 설정과 CI `e2e` job의 안전장치 검사 | 있음 |
 | `demo/` | 로컬 확인용 데모 웹앱과 구조화 서버 로그 | 있음 |
 | `experiments/virtual-users/` | 가상 고객 실험 | 계획 |
 | `docs/` | 설계 메모, 측정 결과. v0.1 구현 계약은 `docs/design/v0.1.md` | 있음 |
@@ -52,6 +54,28 @@ go run ./cmd/demo --addr 127.0.0.1:20930 --log out/manual/_raw/server.jsonl
 
 - 화면 `/`(상품 목록), `/cart`, `/checkout`. API와 이벤트 이름은 `docs/design/v0.1.md` #1 절
 - `--addr`과 `--log`는 필수. 로그 파일이 이미 있으면 종료 코드 1
+
+## 화면 테스트
+
+Node 버전은 `e2e/.node-version`. 데모 서버는 Playwright가 직접 띄움.
+
+```sh
+cd e2e
+npm ci
+npx playwright install chromium
+npx tsc --noEmit
+npx playwright test
+```
+
+| 환경 변수 | 기본값 | 뜻 |
+|---|---|---|
+| `UIQA_RUN_ID` | `local-<밀리초>` | 실행 id. 결과는 `out/<실행 id>/_raw/`(서버 로그, JSON 보고서, trace, 영상) |
+| `UIQA_PORT` | `20930` | 데모 서버 포트. 호스트는 `127.0.0.1` 고정 |
+| `UIQA_DEMO_BIN` | `go run ../cmd/demo` | 빌드한 데모 실행 파일 |
+
+- 테스트는 `./fixtures`에서 `test`와 `expect`를 가져오고 `tc` 주석 하나를 붙임. 요청마다 `x-test-id: <실행 id>.<TC id>.<재시도 번호>`
+- 같은 실행 id를 다시 쓰면 실행이 실패함. 이때 앞 실행의 `_raw/artifacts/`와 `report.json`은 Playwright가 지우거나 덮어씀
+- trace 보기: `npx playwright show-trace ../out/<실행 id>/_raw/artifacts/<폴더>/trace.zip`
 
 ## 권한 경계
 
@@ -81,9 +105,10 @@ golangci-lint run ./...
 go test -race ./...
 ```
 
-`e2e/`가 생기면 `npm ci`, `npx tsc --noEmit`, `npx playwright test`를 더한다.
+화면 테스트는 위 「화면 테스트」의 `npm ci`, `npx tsc --noEmit`, `npx playwright test`.
 
 ## 확인한 것과 못 한 것
 
 - 확인한 것: 데모 API 응답과 로그 형식(`go test -race ./...`, macOS arm64와 CI ubuntu), Chromium에서 담기, 장바구니, 주문 제출 흐름(저장소 밖 임시 스크립트로 한 번)
-- 못 한 것: 화면 흐름의 저장소 안 자동 테스트(#2에서 추가), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함
+- 확인한 것(화면 테스트): macOS arm64(Node 24.21.0)에서 seed 테스트 통과, `x-test-id`가 화면 이동, 페이지 안 `fetch`, `request` fixture 요청의 서버 로그에 남음
+- 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함
