@@ -75,6 +75,16 @@ jobs:
       - name: 실패 원인 후보
         if: ${{ !cancelled() }}
         run: go run ./cmd/uiqa triage classify --run "$UIQA_RUN_ID"
+      # 주간 보고의 집계 자료. 위반(1)은 여기서 막지 않는다. 2, 3, 4는 단계 실패다.
+      # go run은 0이 아닌 종료 코드를 모두 1로 바꿔 빌드한 파일로 돌린다.
+      - name: 단언 보호 검사 결과
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          go build -o "$RUNNER_TEMP/assertguard" ./cmd/assertguard
+          "$RUNNER_TEMP/assertguard" check --base "$BASE_SHA" --head "$HEAD_SHA" --json "out/$UIQA_RUN_ID/assertguard.json" || [ $? -eq 1 ]
       - name: 증거 수집
         if: ${{ !cancelled() }}
         run: go run ./cmd/uiqa evidence --run "$UIQA_RUN_ID"

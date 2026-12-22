@@ -1,0 +1,9 @@
+version: 1
+id: demo-search
+title: 합성 TC demo-search
+audience: agent
+status: draft
+source: {doc: specs/demo-shop.md, section: 주문}
+steps:
+  - {text: 상품을 담는다, quote: 상품을 담는다}
+expect: e2e/expect/demo-search.yaml

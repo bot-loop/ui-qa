@@ -1,0 +1,1 @@
+{"version":1,"run_id":"102-1","failures":[{"tc":"demo-cart","verdict":"fail","candidate":"flaky","rules":["not_reproduced"]},{"tc":"demo-order","verdict":"undecidable","candidate":"flaky","rules":["not_reproduced"]}]}
