@@ -101,7 +101,7 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 | `disabled_test` | 새 줄의 `skip`, `fixme`, `only`, `fail`. 주석을 풀어 살아난 줄 포함 | 위반 |
 | `expect_binding` | `expect`나 `test`를 묶는 줄의 변경. 새 파일의 `./fixtures` import는 허용 | 위반 |
 | `assertion_selector` | 행동 문장이 아닌 곳의 선택자 변경, 검증에 쓰는 이름의 선언이나 대입 변경(값 포함) | 위반 |
-| `unreadable` | 토큰으로 나누지 못함. HTML 주석 표기와 식별자 이스케이프 포함 | 위반 |
+| `unreadable` | 토큰으로 나누지 못함. HTML 주석 표기, 식별자 이스케이프, `/`가 나눗셈인지 정하지 못하는 자리 포함 | 위반 |
 | `action_selector` | 행동 문장의 선택자만 바뀜 | 허용, `selectors`에 표시 |
 | `added` | 새 줄만 있음 | 허용, `review`에 표시 |
 | `other` | 그 밖의 기존 줄 변경 | 허용, `review`에 표시 |
@@ -143,6 +143,7 @@ go test -race ./...
 
 - 확인한 것: 데모 API 응답과 로그 형식(`go test -race ./...`, macOS arm64와 CI ubuntu), Chromium에서 담기, 장바구니, 주문 제출 흐름(저장소 밖 임시 스크립트로 한 번)
 - 확인한 것(단언 보호): `guard/testdata/`의 사례와 git 저장소 테스트(`go test -race ./...`, macOS arm64), seed 테스트 사본의 단언 삭제가 위반으로 나옴
-- 못 한 것(단언 보호): TypeScript 전체 문법. 실제 healer 결과에 대한 수리 검사
+- `/`를 정하지 못하는 자리: 값 뒤의 줄 첫머리, `>`, 점 없는 `of`, `as` 뒤의 예약어 타입, 같은 줄의 `}` 다음. 같은 줄로 옮기거나 괄호로 감싸면 읽힘
+- 못 한 것(단언 보호): TypeScript 전체 문법. `/` 판별은 앞 토큰으로만 하므로 다르게 읽는 자리가 더 남아 있을 수 있음(`void {}` 다음 줄의 `/`는 `tsc` 타입 오류에만 걸림). 실제 healer 결과에 대한 수리 검사
 - 확인한 것(화면 테스트): macOS arm64(Node 24.21.0)에서 seed 테스트 통과, `x-test-id`가 화면 이동, 페이지 안 `fetch`, `request` fixture 요청의 서버 로그에 남음
 - 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함

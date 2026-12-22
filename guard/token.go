@@ -59,8 +59,14 @@ func scan(content []byte) (*source, error) {
 	line, offset, nl := 0, 0, false
 	for {
 		tt, data := lexer.Next()
-		if (tt == js.DivToken || tt == js.DivEqToken) && !s.valueEnds(len(s.toks)-1) {
-			tt, data = lexer.RegExp()
+		if tt == js.DivToken || tt == js.DivEqToken {
+			regex, ok := s.regexNext(nl)
+			if !ok {
+				return nil, fmt.Errorf("%d번째 줄의 '/'가 나눗셈인지 정규식인지 정하지 못함", line+1)
+			}
+			if regex {
+				tt, data = lexer.RegExp()
+			}
 		}
 		if tt == js.ErrorToken {
 			if errors.Is(lexer.Err(), io.EOF) && offset == len(content) {
@@ -126,13 +132,42 @@ func (s *source) text(i int) string {
 	return s.toks[i].text
 }
 
-// controlHeader는 i의 ')'가 if·for·while의 조건을 닫는지 본다.
+func (s *source) afterDot(i int) bool {
+	return s.is(i-1, js.DotToken) || s.is(i-1, js.OptChainToken)
+}
+
+// controlHeader는 i의 ')'가 if·for·while의 조건을 닫는지 본다. 'a.for()' 같은 호출은 아니다.
 func (s *source) controlHeader(i int) bool {
 	j := s.toks[i].match - 1
 	if s.is(j, js.AwaitToken) {
 		j--
 	}
-	return s.is(j, js.IfToken) || s.is(j, js.ForToken) || s.is(j, js.WhileToken) || s.is(j, js.WithToken)
+	return !s.afterDot(j) &&
+		(s.is(j, js.IfToken) || s.is(j, js.ForToken) || s.is(j, js.WhileToken) || s.is(j, js.WithToken))
+}
+
+// regexNext는 지금 읽는 '/'가 정규식의 시작인지 정한다. nl은 앞 토큰과 사이의 줄바꿈이다.
+// TypeScript와 다르게 읽으면 뒤의 코드가 주석이나 문자열 안으로 숨으므로, 앞 토큰만으로
+// 정하지 못하는 자리는 ok가 거짓이다.
+func (s *source) regexNext(nl bool) (regex, ok bool) {
+	i := len(s.toks) - 1
+	j := i
+	for s.is(j, js.NotToken) || s.is(j, js.IncrToken) || s.is(j, js.DecrToken) {
+		j--
+	}
+	// '>'는 비교 연산자일 수도, 타입 인자의 끝일 수도 있다. 'of'는 for-of의 것일 수도 이름일 수도 있다.
+	if s.is(j, js.GtToken) || s.is(j, js.GtGtToken) || s.is(j, js.GtGtGtToken) || (s.is(j, js.OfToken) && !s.afterDot(j)) {
+		return false, false
+	}
+	// 'x as void / 2'의 타입 이름과, 객체인지 블록인지 앞 토큰으로만 정한 '}'도 같다.
+	if (s.is(j-1, js.AsToken) && !s.valueEnds(j)) || (s.is(j, js.CloseBraceToken) && !nl) {
+		return false, false
+	}
+	if !s.valueEnds(i) {
+		return true, true
+	}
+	// 줄 첫머리의 '/'는 'let a'나 import 문 뒤에서 새 문장의 정규식이 된다.
+	return false, !nl
 }
 
 // valueEnds는 i의 토큰이 값으로 끝나는지 본다. 뒤의 '/'는 값 뒤에서만 나눗셈이다.
@@ -141,20 +176,20 @@ func (s *source) valueEnds(i int) bool {
 		return false
 	}
 	t := s.toks[i]
-	if js.IsIdentifierName(t.tt) && (s.is(i-1, js.DotToken) || s.is(i-1, js.OptChainToken)) {
+	if js.IsIdentifierName(t.tt) && s.afterDot(i) {
 		return true
 	}
 	switch t.tt {
 	case js.StringToken, js.TemplateToken, js.TemplateEndToken, js.RegExpToken, js.PrivateIdentifierToken,
-		js.CloseBracketToken, js.ThisToken, js.SuperToken, js.TrueToken, js.FalseToken, js.NullToken,
-		js.IncrToken, js.DecrToken:
+		js.CloseBracketToken, js.ThisToken, js.SuperToken, js.TrueToken, js.FalseToken, js.NullToken:
 		return true
 	case js.CloseParenToken:
 		return !s.controlHeader(i)
 	case js.CloseBraceToken:
 		return !s.toks[t.match].block
-	case js.NotToken: // TypeScript의 'a!'
-		return s.valueEnds(i - 1)
+	case js.NotToken, js.IncrToken, js.DecrToken:
+		// 'a!', 'a++'처럼 같은 줄에서 값 뒤에 붙을 때만 값이 끝난다. 그 밖은 뒤에 피연산자가 온다.
+		return !t.nl && s.valueEnds(i-1)
 	case js.OfToken:
 		return false
 	}
