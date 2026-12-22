@@ -1,0 +1,12 @@
+version: 1
+id: demo-order
+title: 장바구니에 담은 상품을 주문함
+audience: agent
+status: approved
+source:
+  doc: specs/demo-shop.md
+  section: 주문
+steps:
+  - {text: 상품을 장바구니에 담음, quote: 담기 버튼}
+  - {text: 주문을 제출함, quote: 주문 버튼}
+expect: e2e/expect/demo-order.yaml
