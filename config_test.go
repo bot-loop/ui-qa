@@ -317,8 +317,8 @@ func TestE2EJobClassifiesFailures(t *testing.T) {
 		"if: ${{ !cancelled() }}\n        run: go run ./cmd/uiqa rerun --run \"$UIQA_RUN_ID\"\n",
 		"if: ${{ !cancelled() }}\n        run: go run ./cmd/uiqa triage classify --run \"$UIQA_RUN_ID\"\n",
 		"id: evidence_upload",
-		"go run ./cmd/uiqa record \"${args[@]}\" --output-base \"$ARTIFACT_URL\"\n",
-		"if [ -f \"out/$UIQA_RUN_ID-r1/results.json\" ]; then\n            go run ./cmd/uiqa record \"${args[@]}\" --run \"$UIQA_RUN_ID-r1\"\n          fi\n",
+		"go run ./cmd/uiqa record \"${args[@]}\" --output-base \"$ARTIFACT_URL\" || code=$?\n",
+		"if [ -f \"out/$UIQA_RUN_ID-r1/results.json\" ]; then\n            go run ./cmd/uiqa record \"${args[@]}\" --run \"$UIQA_RUN_ID-r1\"\n          fi\n          exit \"$code\"\n",
 	} {
 		i := strings.Index(job, want)
 		if i <= last {

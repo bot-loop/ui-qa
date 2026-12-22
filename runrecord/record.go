@@ -27,16 +27,17 @@ const (
 	attrAssertguard = "bot.uiqa.assertguard"
 )
 
-// assertguard 결과. NotRun은 비교할 커밋이 없어 돌리지 않은 것이다.
+// assertguard 결과. NotRun은 비교할 커밋이 없어 돌리지 않은 것이고, Error는 돌렸지만 검사하지 못한 것이다.
 const (
 	AssertguardPass      = "pass"
 	AssertguardViolation = "violation"
 	AssertguardNotRun    = "not_run"
+	AssertguardError     = "error"
 )
 
 var (
 	verdicts    = []judge.Verdict{judge.Pass, judge.Fail, judge.Undecidable, judge.NeedsCheck}
-	assertguard = []string{AssertguardPass, AssertguardViolation, AssertguardNotRun}
+	assertguard = []string{AssertguardPass, AssertguardViolation, AssertguardNotRun, AssertguardError}
 )
 
 // Run은 TC 실행 하나의 사실이다. Result가 빈 값이면 판정 결과 없이 끝난 실행이다.
@@ -86,6 +87,10 @@ func Span(r Run) (record.Span, error) {
 		}
 	} else {
 		errs = append(errs, addResult(s, res, r.OutputBase)...)
+	}
+	// 화면 판정은 그대로 두고 봇 실행을 실패로 남긴다.
+	if r.Assertguard == AssertguardError {
+		s[record.ExecutionStatus] = "failure"
 	}
 	if err := errors.Join(append(errs, s.Validate(nil))...); err != nil {
 		return nil, err

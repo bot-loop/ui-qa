@@ -113,11 +113,14 @@ jobs:
           if [ -n "$PR_NUMBER" ]; then
             args+=(--pr "$PR_NUMBER" --base "$BASE_SHA" --head "$HEAD_SHA")
           fi
-          go run ./cmd/uiqa record "${args[@]}" --output-base "$ARTIFACT_URL"
+          # record가 실패해도 다시 실행의 span까지 남긴 뒤 실패로 끝낸다.
+          code=0
+          go run ./cmd/uiqa record "${args[@]}" --output-base "$ARTIFACT_URL" || code=$?
           # 뒤의 --run이 앞의 값을 덮는다. 다시 실행한 증거는 artifact에 없어 --output-base를 뺀다.
           if [ -f "out/$UIQA_RUN_ID-r1/results.json" ]; then
             go run ./cmd/uiqa record "${args[@]}" --run "$UIQA_RUN_ID-r1"
           fi
+          exit "$code"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

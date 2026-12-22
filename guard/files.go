@@ -55,6 +55,11 @@ func git(ctx context.Context, dir string, stdin io.Reader, args ...string) ([]by
 	return stdout.Bytes(), nil
 }
 
+// ResolveCommit은 rev가 가리키는 커밋의 해시를 돌려준다.
+func ResolveCommit(ctx context.Context, repoDir, rev string) (string, error) {
+	return resolveCommit(ctx, repoDir, rev)
+}
+
 // resolveCommit은 옵션으로 해석될 수 있는 입력을 커밋 해시로 바꾼다.
 func resolveCommit(ctx context.Context, repoDir, rev string) (string, error) {
 	out, err := git(ctx, repoDir, nil, "rev-parse", "--verify", "--end-of-options", rev+"^{commit}")

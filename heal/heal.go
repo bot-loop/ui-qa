@@ -60,11 +60,12 @@ type Config struct {
 var ErrStore = errors.New("제안을 저장하지 못함")
 
 const (
-	agentTimeout  = 10 * time.Minute
-	codeNotPassed = "not_passed"
+	agentTimeout   = 10 * time.Minute
+	codeNotPassed  = "not_passed"
+	codeExitFailed = "exit_failed"
 )
 
-// Propose는 작업 사본에서 healer를 돌리고, 선택자만 바뀌었고 다시 실행해 통과할 때만 제안을 만든다.
+// Propose는 작업 사본에서 healer를 돌리고, 선택자만 바뀌었고 다시 실행해 통과하고 0으로 끝날 때만 제안을 만든다.
 // 거부도 결과이며 오류는 확인이나 저장에 실패한 경우다. 에이전트가 실패하면 작업 사본을 지운다.
 func Propose(ctx context.Context, cfg Config, a Agent, t Tester) (Proposal, error) {
 	dir, err := filepath.Abs(cfg.Dir)
@@ -122,10 +123,14 @@ func Propose(ctx context.Context, cfg Config, a Agent, t Tester) (Proposal, erro
 		return Proposal{}, err
 	}
 	result, err := t.Test(ctx, verify)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrExit) {
 		return Proposal{}, fmt.Errorf("다시 실행: %w", err)
 	}
 	p.After = append(report.Check(result), notPassed(result, cfg.Failing)...)
+	// 테스트가 모두 passed여도 teardown처럼 보고서에 남지 않는 실패가 있을 수 있다.
+	if err != nil {
+		p.After = append(p.After, report.Problem{Code: codeExitFailed, Detail: err.Error()})
+	}
 	if len(p.After) > 0 {
 		p.Status = Rejected
 		return p, save(dir, p)

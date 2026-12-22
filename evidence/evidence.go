@@ -198,10 +198,19 @@ func numbered(base string, n int, ext string) string {
 	return fmt.Sprintf("%s.%d%s", base, n, ext)
 }
 
+// empty는 내용이 없는 첨부를 missing에 적는다. 보고서는 테스트 코드가 바꿀 수 있어 빈 첨부를 증거로 치지 않는다.
+func (m *Manifest) empty(name string, a report.Attachment) {
+	m.Missing = append(m.Missing, Missing{Name: name, Reason: a.Name + " 첨부가 비었음"})
+}
+
 // attachment는 첨부의 파일이나 본문을 dir/name에 쓴다.
 // 보고서는 테스트 코드가 바꿀 수 있으므로 파일은 artifacts 아래의 일반 파일만 받는다.
 func (c *collector) attachment(dir, name string, m *Manifest, a report.Attachment) (err error) {
 	if a.Path == "" {
+		if len(a.Body) == 0 {
+			m.empty(name, a)
+			return nil
+		}
 		return c.write(dir, name, m, bytes.NewReader(a.Body))
 	}
 	path, err := resolve(a.Path)
@@ -218,6 +227,10 @@ func (c *collector) attachment(dir, name string, m *Manifest, a report.Attachmen
 	}
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("첨부 경로 %q가 일반 파일이 아님", a.Path)
+	}
+	if info.Size() == 0 {
+		m.empty(name, a)
+		return nil
 	}
 	f, err := os.Open(path)
 	if err != nil {
