@@ -208,3 +208,29 @@ func TestE2EJobRunsSelectedOnly(t *testing.T) {
 		t.Errorf("e2e job이 선택을 거치지 않고 %q를 실행함", found)
 	}
 }
+
+// 실패한 TC를 한 번 더 돌리고 원인 후보를 남긴 뒤 artifact를 올린다. 다시 실행한 결과의 span도 남긴다.
+func TestE2EJobClassifiesFailures(t *testing.T) {
+	_, job := e2eJob(t)
+	last := -1
+	for _, want := range []string{
+		"run: go run ./cmd/uiqa judge --run \"$UIQA_RUN_ID\"",
+		"if: ${{ !cancelled() }}\n        run: go run ./cmd/uiqa rerun --run \"$UIQA_RUN_ID\"\n",
+		"if: ${{ !cancelled() }}\n        run: go run ./cmd/uiqa triage classify --run \"$UIQA_RUN_ID\"\n",
+		"id: evidence_upload",
+		"go run ./cmd/uiqa record \"${args[@]}\" --output-base \"$ARTIFACT_URL\"\n",
+		"if [ -f \"out/$UIQA_RUN_ID-r1/results.json\" ]; then\n            go run ./cmd/uiqa record \"${args[@]}\" --run \"$UIQA_RUN_ID-r1\"\n          fi\n",
+	} {
+		i := strings.Index(job, want)
+		if i <= last {
+			t.Errorf("e2e job에 %q가 없거나 순서가 다름", want)
+		}
+		last = i
+	}
+	ci := readText(t, ".github/workflows/ci.yml")
+	_, check, _ := strings.Cut(ci, "\n  check:\n")
+	check, _, _ = strings.Cut(check, "\n  e2e:\n")
+	if !strings.Contains(check+"\n", "\n      - run: go run ./cmd/uiqa triage lint\n") {
+		t.Error("check job이 uiqa triage lint를 돌리지 않음")
+	}
+}

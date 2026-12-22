@@ -21,6 +21,7 @@ jobs:
         with:
           version: v2.15.0
       - run: go test -race ./...
+      - run: go run ./cmd/uiqa triage lint
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -67,6 +68,13 @@ jobs:
       - name: 서버 로그 판정
         if: ${{ !cancelled() }}
         run: go run ./cmd/uiqa judge --run "$UIQA_RUN_ID" --summary "$GITHUB_STEP_SUMMARY"
+      # 실패한 TC만 새 실행 id로 한 번 더 돌린다. 원래 실행의 판정과 job의 실패는 그대로다.
+      - name: 실패한 TC 다시 실행
+        if: ${{ !cancelled() }}
+        run: go run ./cmd/uiqa rerun --run "$UIQA_RUN_ID"
+      - name: 실패 원인 후보
+        if: ${{ !cancelled() }}
+        run: go run ./cmd/uiqa triage classify --run "$UIQA_RUN_ID"
       - name: 증거 수집
         if: ${{ !cancelled() }}
         run: go run ./cmd/uiqa evidence --run "$UIQA_RUN_ID"
@@ -91,11 +99,15 @@ jobs:
           ARTIFACT_URL: ${{ steps.evidence_upload.outputs.artifact-url }}
         run: |
           args=(--run "$UIQA_RUN_ID" --trigger "$TRIGGER" --bot-version "$GITHUB_SHA"
-            --repository "$GITHUB_REPOSITORY" --output-base "$ARTIFACT_URL")
+            --repository "$GITHUB_REPOSITORY")
           if [ -n "$PR_NUMBER" ]; then
             args+=(--pr "$PR_NUMBER" --base "$BASE_SHA" --head "$HEAD_SHA")
           fi
-          go run ./cmd/uiqa record "${args[@]}"
+          go run ./cmd/uiqa record "${args[@]}" --output-base "$ARTIFACT_URL"
+          # 뒤의 --run이 앞의 값을 덮는다. 다시 실행한 증거는 artifact에 없어 --output-base를 뺀다.
+          if [ -f "out/$UIQA_RUN_ID-r1/results.json" ]; then
+            go run ./cmd/uiqa record "${args[@]}" --run "$UIQA_RUN_ID-r1"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

@@ -18,7 +18,7 @@ const logLine = `{"test_id":"r1.demo-open.0","path":"/secret-path"}`
 
 func passRun() Run {
 	return Run{
-		BotVersion: "abc123", Trigger: "human", Repository: "o/r", ReviewSHA: "def456", PRNumber: 7,
+		RunID: "r1", BotVersion: "abc123", Trigger: "human", Repository: "o/r", ReviewSHA: "def456", PRNumber: 7,
 		Assertguard: AssertguardPass, OutputBase: "https://example.invalid/artifacts/1",
 		Result: judge.Result{
 			TC: "demo-open", Title: "화면 제목 문구", Attempt: 0, ScreenStatus: "passed", Verdict: judge.Pass,
@@ -44,7 +44,7 @@ func TestSpanAttributes(t *testing.T) {
 		"bot.expected_source": "human", "bot.rule_version": "0123456789abcdef",
 		"bot.output_ref": "https://example.invalid/artifacts/1#demo-open", "bot.latency_ms": int64(1200),
 		"bot.uiqa.tc_id": "demo-open", "bot.uiqa.attempt": 0, "bot.uiqa.verdict": "pass",
-		"bot.uiqa.assertguard": "pass",
+		"bot.uiqa.assertguard": "pass", "bot.uiqa.run_id": "r1",
 	}
 	if got := span(t, passRun()); !maps.Equal(got, want) {
 		t.Errorf("span %v", got)
@@ -73,7 +73,7 @@ func TestSpanNoResults(t *testing.T) {
 	r := passRun()
 	r.Result = judge.Result{}
 	got := span(t, r)
-	if got[record.TaskKey] != "ui-qa/run" || got[record.ExecutionStatus] != "failure" || got["bot.uiqa.reason"] != "no_results" {
+	if got["bot.uiqa.run_id"] != "r1" || got[record.TaskKey] != "ui-qa/run" || got[record.ExecutionStatus] != "failure" || got["bot.uiqa.reason"] != "no_results" {
 		t.Errorf("span %v", got)
 	}
 	for _, k := range []string{"bot.uiqa.tc_id", "bot.uiqa.verdict", record.LatencyMs} {
@@ -110,6 +110,7 @@ func TestSpanInvalid(t *testing.T) {
 		change func(*Run)
 		want   string
 	}{
+		"no_run_id":        {func(r *Run) { r.RunID = "" }, "bot.uiqa.run_id"},
 		"bad_trigger":      {func(r *Run) { r.Trigger = "cron" }, "bot.trigger"},
 		"no_bot_version":   {func(r *Run) { r.BotVersion = "" }, "bot.version"},
 		"negative_latency": {func(r *Run) { r.Result.DurationMs = -1 }, "bot.latency_ms"},

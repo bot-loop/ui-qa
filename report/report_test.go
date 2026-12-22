@@ -83,3 +83,28 @@ func TestLoadSuites(t *testing.T) {
 		t.Errorf("tests = %q, want %q", got, want)
 	}
 }
+
+// errors.json은 1.66.1의 실제 실패 보고서에서 로컬 경로를 지운 것이다.
+func TestLoadErrors(t *testing.T) {
+	r, _, err := Load("testdata/errors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for _, test := range r.Tests {
+		got[test.TC] = test.Errors
+	}
+	for tc, want := range map[string][]string{
+		"goto-timeout": {"TimeoutError: page.goto: Timeout 500ms exceeded."},
+		// 색 코드를 지운다.
+		"click-test-timeout": {"Test timeout of 3000ms exceeded.", "Error: locator.click: Test timeout of 3000ms exceeded."},
+		// 둘째 줄부터 있는 소스의 글자는 남지 않는다.
+		"assertion":  {"Error: title"},
+		"soft-twice": {"Error: expect(received).toBe(expected) // Object.is equality", "Error: expect(received).toBe(expected) // Object.is equality"},
+		"passes":     nil,
+	} {
+		if !slices.Equal(got[tc], want) {
+			t.Errorf("%s: %q", tc, got[tc])
+		}
+	}
+}

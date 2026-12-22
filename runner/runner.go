@@ -22,6 +22,7 @@ type Mode string
 const (
 	ModeApproved Mode = "approved"
 	ModeSeed     Mode = "seed"
+	ModeRerun    Mode = "rerun"
 )
 
 // Environment는 실행 환경이다. 모르는 값은 빈 문자열이다.
@@ -103,6 +104,20 @@ func ids(tests []report.Test) []string {
 	return out
 }
 
+// confirm은 selected만 고르는지 목록으로 확인한 --grep 식을 돌려준다.
+// 제목의 태그와 대소문자 때문에 식이 다른 테스트까지 고를 수 있다.
+func confirm(ctx context.Context, p Playwright, selected []report.Test) (string, error) {
+	grep := Grep(selected)
+	matched, err := list(ctx, p, grep)
+	if err != nil {
+		return "", err
+	}
+	if want, got := ids(selected), ids(matched); !slices.Equal(want, got) {
+		return "", fmt.Errorf("선택한 TC %q와 실행될 TC %q가 다름", want, got)
+	}
+	return grep, nil
+}
+
 // Run은 승인된 TC를 골라 selection.json을 남기고 실행한다. cases는 testcase.Lint를 통과한 것이어야 한다.
 func Run(ctx context.Context, p Playwright, c Config) (passed bool, err error) {
 	all, err := list(ctx, p, "")
@@ -113,14 +128,9 @@ func Run(ctx context.Context, p Playwright, c Config) (passed bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	// 제목의 태그와 대소문자 때문에 식이 다른 테스트까지 고를 수 있다.
-	grep := Grep(selected)
-	matched, err := list(ctx, p, grep)
+	grep, err := confirm(ctx, p, selected)
 	if err != nil {
 		return false, err
-	}
-	if want, got := ids(selected), ids(matched); !slices.Equal(want, got) {
-		return false, fmt.Errorf("선택한 TC %q와 실행될 TC %q가 다름", want, got)
 	}
 
 	digests := map[string]string{}
@@ -134,14 +144,14 @@ func Run(ctx context.Context, p Playwright, c Config) (passed bool, err error) {
 	for _, t := range selected {
 		selection.TCs = append(selection.TCs, Selected{t.TC, digests[t.TC], t.File, t.Title})
 	}
-	if err := writeNew(filepath.Join(c.RunDir, "selection.json"), selection); err != nil {
+	if err := WriteNew(filepath.Join(c.RunDir, "selection.json"), selection); err != nil {
 		return false, fmt.Errorf("%w: %w", ErrStore, err)
 	}
 	return p.Test(ctx, grep)
 }
 
-// writeNew는 v를 새 파일에 쓴다. 이미 있으면 오류다.
-func writeNew(path string, v any) error {
+// WriteNew는 v를 새 파일에 쓴다. 이미 있으면 오류다.
+func WriteNew(path string, v any) error {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err

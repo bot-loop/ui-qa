@@ -1,0 +1,388 @@
+{
+ "config": {
+  "version": "1.66.1"
+ },
+ "suites": [
+  {
+   "title": "e.spec.ts",
+   "specs": [
+    {
+     "title": "refused",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "refused"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "failed",
+         "retry": 0,
+         "startTime": "2026-12-22T17:56:31.640Z",
+         "duration": 1251,
+         "errors": [
+          {
+           "message": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:55131/\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:55131/\", waiting until \"load\"\u001b[22m\n\n\n  11 | const t = (id: string) => ({ annotation: { type: 'tc', description: id } });\n  12 |\n> 13 | test('refused', t('refused'), async ({ page }) => { await page.goto('http://127.0.0.1:55131/'); });\n     |                                                                ^\n  14 | test('dns', t('dns'), async ({ page }) => { await page.goto('http://nohost.invalid/'); });\n  15 | test('api refused', t('api-refused'), async ({ request }) => { await request.get('http://127.0.0.1:55131/'); });\n  16 | test('goto timeout', t('goto-timeout'), async ({ page }) => { const s = await hanging(); try { await page.goto(s.url, { timeout: 500 }); } finally { s.close(); } });\n    at tests/e.spec.ts:13:64"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "dns",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "dns"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "failed",
+         "retry": 0,
+         "startTime": "2026-12-22T17:56:33.307Z",
+         "duration": 1122,
+         "errors": [
+          {
+           "message": "Error: page.goto: net::ERR_NAME_NOT_RESOLVED at http://nohost.invalid/\nCall log:\n\u001b[2m  - navigating to \"http://nohost.invalid/\", waiting until \"load\"\u001b[22m\n\n\n  12 |\n  13 | test('refused', t('refused'), async ({ page }) => { await page.goto('http://127.0.0.1:55131/'); });\n> 14 | test('dns', t('dns'), async ({ page }) => { await page.goto('http://nohost.invalid/'); });\n     |                                                        ^\n  15 | test('api refused', t('api-refused'), async ({ request }) => { await request.get('http://127.0.0.1:55131/'); });\n  16 | test('goto timeout', t('goto-timeout'), async ({ page }) => { const s = await hanging(); try { await page.goto(s.url, { timeout: 500 }); } finally { s.close(); } });\n  17 | test('goto test timeout', t('goto-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.goto(s.url); });\n    at tests/e.spec.ts:14:56"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "api refused",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "api-refused"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "failed",
+         "retry": 0,
+         "startTime": "2026-12-22T17:56:34.822Z",
+         "duration": 30,
+         "errors": [
+          {
+           "message": "Error: apiRequestContext.get: connect ECONNREFUSED 127.0.0.1:55131\nCall log:\n\u001b[2m  - → GET http://127.0.0.1:55131/\u001b[22m\n\u001b[2m    - user-agent: Playwright/1.66.1 (arm64; macOS 27.0) node/24.21\u001b[22m\n\u001b[2m    - accept: */*\u001b[22m\n\u001b[2m    - accept-encoding: gzip,deflate,br\u001b[22m\n\n\n  13 | test('refused', t('refused'), async ({ page }) => { await page.goto('http://127.0.0.1:55131/'); });\n  14 | test('dns', t('dns'), async ({ page }) => { await page.goto('http://nohost.invalid/'); });\n> 15 | test('api refused', t('api-refused'), async ({ request }) => { await request.get('http://127.0.0.1:55131/'); });\n     |                                                                              ^\n  16 | test('goto timeout', t('goto-timeout'), async ({ page }) => { const s = await hanging(); try { await page.goto(s.url, { timeout: 500 }); } finally { s.close(); } });\n  17 | test('goto test timeout', t('goto-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.goto(s.url); });\n  18 | test('reload test timeout', t('reload-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.setContent('<a>x</a>'); await page.route('**/*', () => {}); await page.goto(s.url); });\n    at tests/e.spec.ts:15:78"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "goto timeout",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "goto-timeout"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "failed",
+         "retry": 0,
+         "startTime": "2026-12-22T17:56:35.080Z",
+         "duration": 1616,
+         "errors": [
+          {
+           "message": "TimeoutError: page.goto: Timeout 500ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:55193/\", waiting until \"load\"\u001b[22m\n\n\n  14 | test('dns', t('dns'), async ({ page }) => { await page.goto('http://nohost.invalid/'); });\n  15 | test('api refused', t('api-refused'), async ({ request }) => { await request.get('http://127.0.0.1:55131/'); });\n> 16 | test('goto timeout', t('goto-timeout'), async ({ page }) => { const s = await hanging(); try { await page.goto(s.url, { timeout: 500 }); } finally { s.close(); } });\n     |                                                                                                           ^\n  17 | test('goto test timeout', t('goto-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.goto(s.url); });\n  18 | test('reload test timeout', t('reload-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.setContent('<a>x</a>'); await page.route('**/*', () => {}); await page.goto(s.url); });\n  19 | test('api timeout', t('api-timeout'), async ({ request }) => { const s = await hanging(); try { await request.get(s.url, { timeout: 500 }); } finally { s.close(); } });\n    at tests/e.spec.ts:16:107"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "goto test timeout",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "goto-test-timeout"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "timedOut",
+         "retry": 0,
+         "startTime": "2026-12-22T17:56:37.031Z",
+         "duration": 8069,
+         "errors": [
+          {
+           "message": "\u001b[31mTest timeout of 3000ms exceeded.\u001b[39m"
+          },
+          {
+           "message": "Error: page.goto: net::ERR_ABORTED; maybe frame was detached?\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:55248/\", waiting until \"load\"\u001b[22m\n\n\n  15 | test('api refused', t('api-refused'), async ({ request }) => { await request.get('http://127.0.0.1:55131/'); });\n  16 | test('goto timeout', t('goto-timeout'), async ({ page }) => { const s = await hanging(); try { await page.goto(s.url, { timeout: 500 }); } finally { s.close(); } });\n> 17 | test('goto test timeout', t('goto-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.goto(s.url); });\n     |                                                                                                                                      ^\n  18 | test('reload test timeout', t('reload-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.setContent('<a>x</a>'); await page.route('**/*', () => {}); await page.goto(s.url); });\n  19 | test('api timeout', t('api-timeout'), async ({ request }) => { const s = await hanging(); try { await request.get(s.url, { timeout: 500 }); } finally { s.close(); } });\n  20 | test('api test timeout', t('api-test-timeout'), async ({ request }) => { test.setTimeout(3000); const s = await hanging(); await request.get(s.url, { timeout: 0 }); });\n    at tests/e.spec.ts:17:134"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "reload test timeout",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "reload-test-timeout"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "timedOut",
+         "retry": 0,
+         "startTime": "2026-12-22T17:56:46.141Z",
+         "duration": 8086,
+         "errors": [
+          {
+           "message": "\u001b[31mTest timeout of 3000ms exceeded.\u001b[39m"
+          },
+          {
+           "message": "Error: page.goto: net::ERR_ABORTED; maybe frame was detached?\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:55325/\", waiting until \"load\"\u001b[22m\n\n\n  16 | test('goto timeout', t('goto-timeout'), async ({ page }) => { const s = await hanging(); try { await page.goto(s.url, { timeout: 500 }); } finally { s.close(); } });\n  17 | test('goto test timeout', t('goto-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.goto(s.url); });\n> 18 | test('reload test timeout', t('reload-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.setContent('<a>x</a>'); await page.route('**/*', () => {}); await page.goto(s.url); });\n     |                                                                                                                                                                                                                 ^\n  19 | test('api timeout', t('api-timeout'), async ({ request }) => { const s = await hanging(); try { await request.get(s.url, { timeout: 500 }); } finally { s.close(); } });\n  20 | test('api test timeout', t('api-test-timeout'), async ({ request }) => { test.setTimeout(3000); const s = await hanging(); await request.get(s.url, { timeout: 0 }); });\n  21 | test('click test timeout', t('click-test-timeout'), async ({ page }) => { test.setTimeout(3000); await page.setContent('<a>x</a>'); await page.locator('#none').click(); });\n    at tests/e.spec.ts:18:209"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "api timeout",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "api-timeout"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "failed",
+         "retry": 0,
+         "startTime": "2026-12-22T17:56:55.137Z",
+         "duration": 678,
+         "errors": [
+          {
+           "message": "TimeoutError: apiRequestContext.get: Timeout 500ms exceeded.\nCall log:\n\u001b[2m  - → GET http://127.0.0.1:55474/\u001b[22m\n\u001b[2m    - user-agent: Playwright/1.66.1 (arm64; macOS 27.0) node/24.21\u001b[22m\n\u001b[2m    - accept: */*\u001b[22m\n\u001b[2m    - accept-encoding: gzip,deflate,br\u001b[22m\n\n\n  17 | test('goto test timeout', t('goto-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.goto(s.url); });\n  18 | test('reload test timeout', t('reload-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.setContent('<a>x</a>'); await page.route('**/*', () => {}); await page.goto(s.url); });\n> 19 | test('api timeout', t('api-timeout'), async ({ request }) => { const s = await hanging(); try { await request.get(s.url, { timeout: 500 }); } finally { s.close(); } });\n     |                                                                                                               ^\n  20 | test('api test timeout', t('api-test-timeout'), async ({ request }) => { test.setTimeout(3000); const s = await hanging(); await request.get(s.url, { timeout: 0 }); });\n  21 | test('click test timeout', t('click-test-timeout'), async ({ page }) => { test.setTimeout(3000); await page.setContent('<a>x</a>'); await page.locator('#none').click(); });\n  22 | test('click timeout', t('click-timeout'), async ({ page }) => { await page.setContent('<a>x</a>'); await page.locator('#none').click({ timeout: 500 }); });\n    at tests/e.spec.ts:19:111"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "api test timeout",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "api-test-timeout"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "timedOut",
+         "retry": 0,
+         "startTime": "2026-12-22T17:56:56.208Z",
+         "duration": 3009,
+         "errors": [
+          {
+           "message": "\u001b[31mTest timeout of 3000ms exceeded.\u001b[39m"
+          },
+          {
+           "message": "Error: apiRequestContext.get: Request context disposed.\nCall log:\n\u001b[2m  - → GET http://127.0.0.1:55477/\u001b[22m\n\u001b[2m    - user-agent: Playwright/1.66.1 (arm64; macOS 27.0) node/24.21\u001b[22m\n\u001b[2m    - accept: */*\u001b[22m\n\u001b[2m    - accept-encoding: gzip,deflate,br\u001b[22m\n\n\n  18 | test('reload test timeout', t('reload-test-timeout'), async ({ page }) => { test.setTimeout(3000); const s = await hanging(); await page.setContent('<a>x</a>'); await page.route('**/*', () => {}); await page.goto(s.url); });\n  19 | test('api timeout', t('api-timeout'), async ({ request }) => { const s = await hanging(); try { await request.get(s.url, { timeout: 500 }); } finally { s.close(); } });\n> 20 | test('api test timeout', t('api-test-timeout'), async ({ request }) => { test.setTimeout(3000); const s = await hanging(); await request.get(s.url, { timeout: 0 }); });\n     |                                                                                                                                          ^\n  21 | test('click test timeout', t('click-test-timeout'), async ({ page }) => { test.setTimeout(3000); await page.setContent('<a>x</a>'); await page.locator('#none').click(); });\n  22 | test('click timeout', t('click-timeout'), async ({ page }) => { await page.setContent('<a>x</a>'); await page.locator('#none').click({ timeout: 500 }); });\n  23 | test('assertion', t('assertion'), async ({ page }) => {\n    at tests/e.spec.ts:20:138"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "click test timeout",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "click-test-timeout"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "timedOut",
+         "retry": 0,
+         "startTime": "2026-12-22T17:57:00.101Z",
+         "duration": 3024,
+         "errors": [
+          {
+           "message": "\u001b[31mTest timeout of 3000ms exceeded.\u001b[39m"
+          },
+          {
+           "message": "Error: locator.click: Test timeout of 3000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#none')\u001b[22m\n\n\n  19 | test('api timeout', t('api-timeout'), async ({ request }) => { const s = await hanging(); try { await request.get(s.url, { timeout: 500 }); } finally { s.close(); } });\n  20 | test('api test timeout', t('api-test-timeout'), async ({ request }) => { test.setTimeout(3000); const s = await hanging(); await request.get(s.url, { timeout: 0 }); });\n> 21 | test('click test timeout', t('click-test-timeout'), async ({ page }) => { test.setTimeout(3000); await page.setContent('<a>x</a>'); await page.locator('#none').click(); });\n     |                                                                                                                                                                 ^\n  22 | test('click timeout', t('click-timeout'), async ({ page }) => { await page.setContent('<a>x</a>'); await page.locator('#none').click({ timeout: 500 }); });\n  23 | test('assertion', t('assertion'), async ({ page }) => {\n  24 |   await page.setContent('<title>x</title>');\n    at tests/e.spec.ts:21:161"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "click timeout",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "click-timeout"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "failed",
+         "retry": 0,
+         "startTime": "2026-12-22T17:57:04.459Z",
+         "duration": 708,
+         "errors": [
+          {
+           "message": "TimeoutError: locator.click: Timeout 500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#none')\u001b[22m\n\n\n  20 | test('api test timeout', t('api-test-timeout'), async ({ request }) => { test.setTimeout(3000); const s = await hanging(); await request.get(s.url, { timeout: 0 }); });\n  21 | test('click test timeout', t('click-test-timeout'), async ({ page }) => { test.setTimeout(3000); await page.setContent('<a>x</a>'); await page.locator('#none').click(); });\n> 22 | test('click timeout', t('click-timeout'), async ({ page }) => { await page.setContent('<a>x</a>'); await page.locator('#none').click({ timeout: 500 }); });\n     |                                                                                                                                ^\n  23 | test('assertion', t('assertion'), async ({ page }) => {\n  24 |   await page.setContent('<title>x</title>');\n  25 |   // ECONNREFUSED net::ERR_CONNECTION_REFUSED\n    at tests/e.spec.ts:22:128"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "assertion",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "assertion"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "failed",
+         "retry": 0,
+         "startTime": "2026-12-22T17:57:05.799Z",
+         "duration": 406,
+         "errors": [
+          {
+           "message": "Error: title\n\n\u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveTitle\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected: \u001b[32m\"ECONNREFUSED\"\u001b[39m\nReceived: \u001b[31m\"x\"\u001b[39m\nTimeout:  300ms\n\nCall log:\n\u001b[2m  - title with timeout 300ms\u001b[22m\n\u001b[2m    6 × locator resolved to <html>…</html>\u001b[22m\n\u001b[2m      - unexpected value \"x\"\u001b[22m\n\n\n  24 |   await page.setContent('<title>x</title>');\n  25 |   // ECONNREFUSED net::ERR_CONNECTION_REFUSED\n> 26 |   await expect(page, 'title').toHaveTitle('ECONNREFUSED', { timeout: 300 });\n     |                               ^\n  27 | });\n  28 | test('soft twice', t('soft-twice'), async ({ page }) => { await page.setContent('<title>x</title>'); expect.soft(1).toBe(2); expect.soft(2).toBe(3); });\n  29 | test('passes', t('passes'), async () => {});\n    at tests/e.spec.ts:26:31"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "soft twice",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "soft-twice"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "failed",
+         "retry": 0,
+         "startTime": "2026-12-22T17:57:06.898Z",
+         "duration": 140,
+         "errors": [
+          {
+           "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m2\u001b[39m\nReceived: \u001b[31m1\u001b[39m\n\n  26 |   await expect(page, 'title').toHaveTitle('ECONNREFUSED', { timeout: 300 });\n  27 | });\n> 28 | test('soft twice', t('soft-twice'), async ({ page }) => { await page.setContent('<title>x</title>'); expect.soft(1).toBe(2); expect.soft(2).toBe(3); });\n     |                                                                                                                     ^\n  29 | test('passes', t('passes'), async () => {});\n  30 |\n    at tests/e.spec.ts:28:117"
+          },
+          {
+           "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m3\u001b[39m\nReceived: \u001b[31m2\u001b[39m\n\n  26 |   await expect(page, 'title').toHaveTitle('ECONNREFUSED', { timeout: 300 });\n  27 | });\n> 28 | test('soft twice', t('soft-twice'), async ({ page }) => { await page.setContent('<title>x</title>'); expect.soft(1).toBe(2); expect.soft(2).toBe(3); });\n     |                                                                                                                                             ^\n  29 | test('passes', t('passes'), async () => {});\n  30 |\n    at tests/e.spec.ts:28:141"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "passes",
+     "file": "e.spec.ts",
+     "tests": [
+      {
+       "annotations": [
+        {
+         "type": "tc",
+         "description": "passes"
+        }
+       ],
+       "expectedStatus": "passed",
+       "results": [
+        {
+         "status": "passed",
+         "retry": 0,
+         "startTime": "2026-12-22T17:57:07.665Z",
+         "duration": 14,
+         "errors": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "errors": []
+}
