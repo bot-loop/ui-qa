@@ -141,10 +141,17 @@ func TestSpecsImportFixtures(t *testing.T) {
 	}
 }
 
+const ciPath = ".github/workflows/ci.yml"
+
 // e2eJob은 ci.yml에서 jobs 앞부분(모든 job에 적용)과 e2e job을 돌려준다.
 func e2eJob(t *testing.T) (top, job string) {
 	t.Helper()
-	top, jobs, ok := strings.Cut(readText(t, ".github/workflows/ci.yml"), "\njobs:\n")
+	return splitE2EJob(t, readText(t, ciPath))
+}
+
+func splitE2EJob(t *testing.T, ci string) (top, job string) {
+	t.Helper()
+	top, jobs, ok := strings.Cut(ci, "\njobs:\n")
 	if !ok {
 		t.Fatal("jobs가 없음")
 	}
@@ -152,18 +159,29 @@ func e2eJob(t *testing.T) (top, job string) {
 	if !ok {
 		t.Fatal("e2e job이 없음")
 	}
-	if next := regexp.MustCompile(`(?m)^  \S`).FindStringIndex(job); next != nil {
+	// 두 칸 들여쓴 주석은 다음 job이 아니다.
+	if next := regexp.MustCompile(`(?m)^  [^\s#]`).FindStringIndex(job); next != nil {
 		job = job[:next[0]]
 	}
 	return top, job
 }
 
+// bannedInE2E는 e2e job에 두지 않는 문구 가운데 workflow에 있는 것을 돌려준다.
+// 표현식의 이름은 대소문자를 가리지 않고 secrets['X'], toJSON(secrets)로도 읽을 수 있어 단어 전체를 찾는다.
+func bannedInE2E(workflow string) []string {
+	var found []string
+	for _, banned := range []string{"secrets", "github.token"} {
+		if strings.Contains(strings.ToLower(workflow), banned) {
+			found = append(found, banned)
+		}
+	}
+	return found
+}
+
 func TestE2EJobHasNoSecrets(t *testing.T) {
 	top, job := e2eJob(t)
-	for _, banned := range []string{"secrets.", "secrets:", "github.token"} {
-		if strings.Contains(top+job, banned) {
-			t.Errorf("e2e job에 %q가 있음", banned)
-		}
+	for _, banned := range bannedInE2E(top + job) {
+		t.Errorf("e2e job에 %q가 있음", banned)
 	}
 	if !strings.Contains(top, "\npermissions:\n  contents: read") || strings.Contains(job, "permissions:") {
 		t.Error("e2e job의 권한은 최상위 contents: read만 씀")
@@ -171,10 +189,91 @@ func TestE2EJobHasNoSecrets(t *testing.T) {
 	if !strings.Contains(job, "persist-credentials: false") {
 		t.Error("checkout이 토큰을 남김")
 	}
-	pinned := regexp.MustCompile(`@[0-9a-f]{40} # v\d+\.\d+\.\d+$`)
-	for _, line := range strings.Split(job, "\n") {
-		if strings.Contains(line, "uses:") && !pinned.MatchString(line) {
-			t.Errorf("SHA로 고정하지 않은 액션: %s", strings.TrimSpace(line))
+}
+
+func TestE2EJobRejectsSecretForms(t *testing.T) {
+	ci := readText(t, ciPath)
+	const (
+		inJob = "\n    env:\n      UIQA_RUN_ID:"
+		atTop = "\njobs:\n"
+	)
+	for _, tc := range []struct{ name, anchor, insert, want string }{
+		{"점", inJob, "\n    if: ${{ secrets.X }}", "secrets"},
+		{"대괄호", inJob, "\n    if: ${{ secrets['X'] }}", "secrets"},
+		{"toJSON", inJob, "\n    if: ${{ toJSON(secrets) }}", "secrets"},
+		{"대문자", inJob, "\n    if: ${{ SECRETS['X'] }}", "secrets"},
+		{"재사용 워크플로", inJob, "\n    secrets: inherit", "secrets"},
+		{"두 칸 주석 뒤", inJob, "\n  # 메모\n    if: ${{ secrets['X'] }}", "secrets"},
+		{"최상위 env", atTop, "\nenv:\n  X: ${{ toJSON(secrets) }}", "secrets"},
+		{"GITHUB_TOKEN", inJob, "\n    if: ${{ GitHub.Token }}", "github.token"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if n := strings.Count(ci, tc.anchor); n != 1 {
+				t.Fatalf("ci.yml에 %q가 %d개", tc.anchor, n)
+			}
+			top, job := splitE2EJob(t, strings.Replace(ci, tc.anchor, tc.insert+tc.anchor, 1))
+			if got := bannedInE2E(top + job); len(got) != 1 || got[0] != tc.want {
+				t.Errorf("찾은 것 %q, 기대 %q", got, tc.want)
+			}
+		})
+	}
+}
+
+var (
+	usesLine   = regexp.MustCompile(`(?m)^.*\buses["']?\s*:.*$`)
+	pinnedUses = regexp.MustCompile(`^\s*(- )?uses: [\w.-]+(/[\w.-]+)+@[0-9a-f]{40} # v\d+\.\d+\.\d+$`)
+)
+
+// unpinnedActions는 40자 커밋 SHA와 버전 주석이 없는 uses 줄을 돌려준다.
+func unpinnedActions(workflow string) []string {
+	var found []string
+	for _, line := range usesLine.FindAllString(workflow, -1) {
+		if !pinnedUses.MatchString(line) {
+			found = append(found, strings.TrimSpace(line))
+		}
+	}
+	return found
+}
+
+func TestWorkflowActionsPinned(t *testing.T) {
+	files, err := filepath.Glob(filepath.FromSlash(".github/workflows/*.y*ml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) == 0 {
+		t.Fatal("워크플로가 없음")
+	}
+	for _, name := range files {
+		for _, line := range unpinnedActions(readText(t, name)) {
+			t.Errorf("%s: SHA로 고정하지 않은 액션: %s", name, line)
+		}
+	}
+}
+
+func TestUnpinnedActions(t *testing.T) {
+	const sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+	for _, line := range []string{
+		"      - uses: actions/checkout@" + sha + " # v7.0.1",
+		"        uses: github/codeql-action/init@" + sha + " # v4.0.0",
+	} {
+		if got := unpinnedActions("steps:\n" + line + "\n"); len(got) != 0 {
+			t.Errorf("고정한 액션을 거부함: %q", got)
+		}
+	}
+	for _, line := range []string{
+		"      - uses: actions/checkout@v4",
+		"      - uses: actions/checkout@v7.0.1",
+		"      - uses: actions/checkout@main # v7.0.1",
+		"      - uses: actions/checkout@" + sha[:7] + " # v7.0.1",
+		"      - uses: actions/checkout@" + sha,
+		"      - uses: actions/checkout@v4 # @" + sha + " # v7.0.1",
+		"      - {uses: actions/checkout@v4}",
+		`      - "uses": actions/checkout@v4`,
+		"      - uses : actions/checkout@v4",
+		"      - uses: docker://alpine:3.22",
+	} {
+		if got := unpinnedActions("steps:\n" + line + "\n"); len(got) != 1 {
+			t.Errorf("고정하지 않은 액션을 놓침: %s", line)
 		}
 	}
 }
@@ -227,7 +326,7 @@ func TestE2EJobClassifiesFailures(t *testing.T) {
 		}
 		last = i
 	}
-	ci := readText(t, ".github/workflows/ci.yml")
+	ci := readText(t, ciPath)
 	_, check, _ := strings.Cut(ci, "\n  check:\n")
 	check, _, _ = strings.Cut(check, "\n  e2e:\n")
 	if !strings.Contains(check+"\n", "\n      - run: go run ./cmd/uiqa triage lint\n") {
