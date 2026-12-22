@@ -40,7 +40,7 @@
 | `e2e/` | Playwright 프로젝트(TypeScript), `e2e/expect/`는 사람만 수정 | 계획 |
 | `demo/` | 로컬 확인용 데모 웹앱과 구조화 서버 로그 | 계획 |
 | `experiments/virtual-users/` | 가상 고객 실험 | 계획 |
-| `docs/` | 설계 메모, 측정 결과 | 계획 |
+| `docs/` | 설계 메모, 측정 결과. v0.1 구현 계약은 `docs/design/v0.1.md` | 있음 |
 
 ## 권한 경계
 
