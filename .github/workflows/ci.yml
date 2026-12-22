@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 15
     env:
       UIQA_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      # 증거 artifact의 보관 일수. 30일을 넘기지 않는다.
+      EVIDENCE_RETENTION_DAYS: 14
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,10 +64,15 @@ jobs:
       - name: 서버 로그 판정
         if: ${{ !cancelled() }}
         run: go run ./cmd/uiqa judge --run "$UIQA_RUN_ID" --summary "$GITHUB_STEP_SUMMARY"
+      - name: 증거 수집
+        if: ${{ !cancelled() }}
+        run: go run ./cmd/uiqa evidence --run "$UIQA_RUN_ID"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: ui-qa-e2e-raw-${{ env.UIQA_RUN_ID }}
-          path: out/${{ env.UIQA_RUN_ID }}/_raw/
+          name: ui-qa-evidence-${{ env.UIQA_RUN_ID }}
+          path: |
+            out/${{ env.UIQA_RUN_ID }}/
+            !out/${{ env.UIQA_RUN_ID }}/_raw/artifacts/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ env.EVIDENCE_RETENTION_DAYS }}
