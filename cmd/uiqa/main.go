@@ -1,0 +1,53 @@
+// Command uiqa는 화면 QA의 규칙 코드를 실행한다.
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"regexp"
+	"syscall"
+)
+
+// 종료 코드는 docs/design/v0.1.md 「종료 코드」를 따른다.
+const (
+	exitOK          = 0
+	exitFail        = 1
+	exitUsage       = 2
+	exitUndecidable = 3
+	exitStore       = 4
+)
+
+const usage = `사용법: uiqa report-check --run <실행 id>
+       uiqa agentdefs --dir <폴더>
+       uiqa heal --run <실행 id> --base <커밋> --policy <파일> --launcher <bot-guard 경로>`
+
+var runIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "report-check":
+			return reportCheck(ctx, args[1:], stdout, stderr)
+		case "agentdefs":
+			return agentdefs(ctx, args[1:], stdout, stderr)
+		case "heal":
+			return healCommand(ctx, args[1:], stdout, stderr)
+		}
+	}
+	return usageError(stderr)
+}
+
+func usageError(stderr io.Writer) int {
+	_, _ = fmt.Fprintln(stderr, usage)
+	return exitUsage
+}

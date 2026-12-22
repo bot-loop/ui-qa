@@ -1,0 +1,294 @@
+{
+  "config": {
+    "argv": [
+      "/work/node",
+      "/work/e2e/node_modules/.bin/playwright",
+      "test"
+    ],
+    "configFile": "/work/e2e/playwright.config.ts",
+    "rootDir": "/work/e2e/tests",
+    "failOnFlakyTests": true,
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/work/out/mixed/_raw/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "/work/e2e/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/work/out/mixed/_raw/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "chromium",
+        "testDir": "/work/e2e/tests",
+        "snapshotDir": "/work/e2e/tests",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:20941",
+          "trace": "on",
+          "video": "on",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium",
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "webServer": [],
+        "__projectId": "chromium"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "../out/mixed/_raw/report.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.66.1",
+    "workers": 5,
+    "webServer": {
+      "command": "/work/demo --addr 127.0.0.1:20941 --log ../out/mixed/_raw/server.jsonl",
+      "url": "http://127.0.0.1:20941/healthz",
+      "reuseExistingServer": false,
+      "timeout": 120000
+    }
+  },
+  "suites": [
+    {
+      "title": "a.spec.ts",
+      "file": "a.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "통과",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [
+                {
+                  "type": "tc",
+                  "description": "demo-open",
+                  "location": {
+                    "file": "/work/e2e/tests/a.spec.ts",
+                    "line": 2,
+                    "column": 1
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 395,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-22T14:36:44.229Z",
+                  "annotations": [
+                    {
+                      "type": "tc",
+                      "description": "demo-open",
+                      "location": {
+                        "file": "/work/e2e/tests/a.spec.ts",
+                        "line": 2,
+                        "column": 1
+                      }
+                    }
+                  ],
+                  "attachments": [
+                    {
+                      "name": "note",
+                      "contentType": "text/plain",
+                      "body": "aGk="
+                    },
+                    {
+                      "name": "video",
+                      "contentType": "video/webm",
+                      "path": "/work/out/mixed/_raw/artifacts/a-통과-chromium/video.webm"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/work/out/mixed/_raw/artifacts/a-통과-chromium/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4bb17c2992a2b9ccc470-5268a75ece43d6c9e1c3",
+          "file": "a.spec.ts",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "title": "실패",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [
+                {
+                  "type": "tc",
+                  "description": "demo-fail",
+                  "location": {
+                    "file": "/work/e2e/tests/a.spec.ts",
+                    "line": 3,
+                    "column": 1
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 670,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveTitle\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected: \u001b[32m\"x\"\u001b[39m\nReceived: \u001b[31m\"데모 상점\"\u001b[39m\nTimeout:  500ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveTitle\" with timeout 500ms\u001b[22m\n\u001b[2m    6 × locator resolved to <html lang=\"ko\">…</html>\u001b[22m\n\u001b[2m      - unexpected value \"데모 상점\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveTitle\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected: \u001b[32m\"x\"\u001b[39m\nReceived: \u001b[31m\"데모 상점\"\u001b[39m\nTimeout:  500ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveTitle\" with timeout 500ms\u001b[22m\n\u001b[2m    6 × locator resolved to <html lang=\"ko\">…</html>\u001b[22m\n\u001b[2m      - unexpected value \"데모 상점\"\u001b[22m\n\n    at /work/e2e/tests/a.spec.ts:3:133",
+                    "location": {
+                      "file": "/work/e2e/tests/a.spec.ts",
+                      "column": 133,
+                      "line": 3
+                    },
+                    "snippet": " \u001b[90m 1 |\u001b[39m \u001b[36mimport\u001b[39m { expect\u001b[33m,\u001b[39m test } \u001b[36mfrom\u001b[39m \u001b[32m'./fixtures'\u001b[39m\u001b[33m;\u001b[39m\n \u001b[90m 2 |\u001b[39m test(\u001b[32m'통과'\u001b[39m\u001b[33m,\u001b[39m { annotation\u001b[33m:\u001b[39m { type\u001b[33m:\u001b[39m \u001b[32m'tc'\u001b[39m\u001b[33m,\u001b[39m description\u001b[33m:\u001b[39m \u001b[32m'demo-open'\u001b[39m } }\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page }\u001b[33m,\u001b[39m info) \u001b[33m=>\u001b[39m { \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m'/'\u001b[39m)\u001b[33m;\u001b[39m \u001b[36mawait\u001b[39m info\u001b[33m.\u001b[39mattach(\u001b[32m'note'\u001b[39m\u001b[33m,\u001b[39m { body\u001b[33m:\u001b[39m \u001b[32m'hi'\u001b[39m\u001b[33m,\u001b[39m contentType\u001b[33m:\u001b[39m \u001b[32m'text/plain'\u001b[39m })\u001b[33m;\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 3 |\u001b[39m test(\u001b[32m'실패'\u001b[39m\u001b[33m,\u001b[39m { annotation\u001b[33m:\u001b[39m { type\u001b[33m:\u001b[39m \u001b[32m'tc'\u001b[39m\u001b[33m,\u001b[39m description\u001b[33m:\u001b[39m \u001b[32m'demo-fail'\u001b[39m } }\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page }) \u001b[33m=>\u001b[39m { \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m'/'\u001b[39m)\u001b[33m;\u001b[39m \u001b[36mawait\u001b[39m expect(page)\u001b[33m.\u001b[39mtoHaveTitle(\u001b[32m'x'\u001b[39m\u001b[33m,\u001b[39m { timeout\u001b[33m:\u001b[39m \u001b[35m500\u001b[39m })\u001b[33m;\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m   |\u001b[39m                                                                                                                                     \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 4 |\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/work/e2e/tests/a.spec.ts",
+                        "column": 133,
+                        "line": 3
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mpage\u001b[39m\u001b[2m).\u001b[22mtoHaveTitle\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nExpected: \u001b[32m\"x\"\u001b[39m\nReceived: \u001b[31m\"데모 상점\"\u001b[39m\nTimeout:  500ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveTitle\" with timeout 500ms\u001b[22m\n\u001b[2m    6 × locator resolved to <html lang=\"ko\">…</html>\u001b[22m\n\u001b[2m      - unexpected value \"데모 상점\"\u001b[22m\n\n\n  1 | import { expect, test } from './fixtures';\n  2 | test('통과', { annotation: { type: 'tc', description: 'demo-open' } }, async ({ page }, info) => { await page.goto('/'); await info.attach('note', { body: 'hi', contentType: 'text/plain' }); });\n> 3 | test('실패', { annotation: { type: 'tc', description: 'demo-fail' } }, async ({ page }) => { await page.goto('/'); await expect(page).toHaveTitle('x', { timeout: 500 }); });\n    |                                                                                                                                     ^\n  4 |\n    at /work/e2e/tests/a.spec.ts:3:133"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-22T14:36:45.339Z",
+                  "annotations": [
+                    {
+                      "type": "tc",
+                      "description": "demo-fail",
+                      "location": {
+                        "file": "/work/e2e/tests/a.spec.ts",
+                        "line": 3,
+                        "column": 1
+                      }
+                    }
+                  ],
+                  "attachments": [
+                    {
+                      "name": "video",
+                      "contentType": "video/webm",
+                      "path": "/work/out/mixed/_raw/artifacts/a-실패-chromium/video.webm"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/work/out/mixed/_raw/artifacts/a-실패-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/work/out/mixed/_raw/artifacts/a-실패-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/work/e2e/tests/a.spec.ts",
+                    "column": 133,
+                    "line": 3
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "4bb17c2992a2b9ccc470-1c6860304002726bd5da",
+          "file": "a.spec.ts",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-22T14:36:43.544Z",
+    "duration": 2522.0640000000003,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

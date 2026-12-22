@@ -38,6 +38,11 @@
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
 | `.github/CODEOWNERS` | 화면 테스트, 검사기, `.github/`의 소유자 | 있음 |
+| `cmd/uiqa/` | `report-check`, `agentdefs`, `heal` 명령 | 있음 |
+| `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
+| `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
+| `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
+| `e2e/.claude/agents/`, `e2e/.mcp.json`, `e2e/specs/` | Playwright Test Agents 정의 | 있음 |
 | `judge/` | 서버 로그 대조 판정 | 계획 |
 | `triage/` | 실패 원인 분류와 집계 | 계획 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML) | 계획 |
@@ -128,6 +133,14 @@ assertguard gate --repo <소유자/저장소> --pr <번호> --base <커밋> --he
 - 저장소 설정이 따로 필요: 「단언 보호」 필수 검사 지정, Code Owners 리뷰 강제. 설정 전에는 검사가 실패해도 병합 가능
 - 라벨을 다는 계정은 PR 작성 계정과 달라야 함. 사람의 개인 토큰으로 단 라벨은 그 사람과 구분되지 않음
 
+## Test Agents와 healer
+
+```sh
+go run ./cmd/uiqa report-check --run <실행 id>   # skip, test.fail, 빈 실행이 있으면 1
+```
+
+- healer 결과는 선택자 수리 제안으로만 씀. 실행 방법, 정책 예시, 버전 갱신 절차는 `docs/agents.md`
+
 ## 권한 경계
 
 원칙: 에이전트(LLM) 프로세스는 변경 권한 토큰을 갖지 않고 bot-guard 샌드박스 안에서만 실행한다. 이 저장소에는 bot-approval로 보내는 변경 동작이 없다.
@@ -160,11 +173,13 @@ go test -race ./...
 
 ## 확인한 것과 못 한 것
 
+- 확인한 것(healer 제한): Playwright 1.66.1 보고서의 skip·`test.fail`·`forbidOnly`·재시도 검사, 가짜 Agent·Tester를 쓴 `heal.Propose`의 `proposed`·`rejected` 경로(`go test -race ./...`, macOS arm64)
+- 못 한 것(healer): 실제 모델의 healer 실행, bot-guard 샌드박스 안 실행(bot-guard#15), `uiqa heal`을 런처와 Playwright까지 이어 끝까지 돌리기
 - 확인한 것: 데모 API 응답과 로그 형식(`go test -race ./...`, macOS arm64와 CI ubuntu), Chromium에서 담기, 장바구니, 주문 제출 흐름(저장소 밖 임시 스크립트로 한 번)
 - 확인한 것(단언 보호): `guard/testdata/`의 사례와 git 저장소 테스트(`go test -race ./...`, macOS arm64), seed 테스트 사본의 단언 삭제가 위반으로 나옴
 - `/`를 정하지 못하는 자리: 값 뒤의 줄 첫머리, `>`, 점 없는 `of`, `as` 뒤의 예약어 타입, 같은 줄의 `}` 다음. 같은 줄로 옮기거나 괄호로 감싸면 읽힘
 - 확인한 것(승인 확인): `httptest`로 흉내 낸 API 응답(`go test -race ./...`, macOS arm64)
 - 못 한 것(승인 확인): 실제 PR에서의 `gate` 실행, `contents: read` 토큰으로 PR·라벨 이벤트·저장소 활동 읽기, 필수 검사와 Code Owners 설정
-- 못 한 것(단언 보호): TypeScript 전체 문법. `/` 판별은 앞 토큰으로만 하므로 다르게 읽는 자리가 더 남아 있을 수 있음(`void {}` 다음 줄의 `/`는 `tsc` 타입 오류에만 걸림). 실제 healer 결과에 대한 수리 검사
+- 못 한 것(단언 보호): TypeScript 전체 문법. `/` 판별은 앞 토큰으로만 하므로 다르게 읽는 자리가 더 남아 있을 수 있음(`void {}` 다음 줄의 `/`는 `tsc` 타입 오류에만 걸림). 실제 모델이 낸 결과에 대한 수리 검사
 - 확인한 것(화면 테스트): macOS arm64(Node 24.21.0)에서 seed 테스트 통과, `x-test-id`가 화면 이동, 페이지 안 `fetch`, `request` fixture 요청의 서버 로그에 남음
 - 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함

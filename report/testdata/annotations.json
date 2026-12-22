@@ -1,0 +1,324 @@
+{
+  "config": {
+    "argv": [
+      "/work/node",
+      "/work/e2e/node_modules/.bin/playwright",
+      "test"
+    ],
+    "configFile": "/work/e2e/playwright.config.ts",
+    "rootDir": "/work/e2e/tests",
+    "failOnFlakyTests": true,
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/work/out/annotations/_raw/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "/work/e2e/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/work/out/annotations/_raw/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "chromium",
+        "testDir": "/work/e2e/tests",
+        "snapshotDir": "/work/e2e/tests",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:20941",
+          "trace": "on",
+          "video": "on",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium",
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "webServer": [],
+        "__projectId": "chromium"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "../out/annotations/_raw/report.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.66.1",
+    "workers": 5,
+    "webServer": {
+      "command": "/work/demo --addr 127.0.0.1:20941 --log ../out/annotations/_raw/server.jsonl",
+      "url": "http://127.0.0.1:20941/healthz",
+      "reuseExistingServer": false,
+      "timeout": 120000
+    }
+  },
+  "suites": [
+    {
+      "title": "a.spec.ts",
+      "file": "a.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "첫째",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [
+                {
+                  "type": "tc",
+                  "description": "demo-dup",
+                  "location": {
+                    "file": "/work/e2e/tests/a.spec.ts",
+                    "line": 2,
+                    "column": 1
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-22T14:37:02.686Z",
+                  "annotations": [
+                    {
+                      "type": "tc",
+                      "description": "demo-dup",
+                      "location": {
+                        "file": "/work/e2e/tests/a.spec.ts",
+                        "line": 2,
+                        "column": 1
+                      }
+                    }
+                  ],
+                  "attachments": [
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/work/out/annotations/_raw/artifacts/a-첫째-chromium/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4bb17c2992a2b9ccc470-a2a678f06a47dd60fbf9",
+          "file": "a.spec.ts",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "title": "둘째",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [
+                {
+                  "type": "tc",
+                  "description": "demo-dup",
+                  "location": {
+                    "file": "/work/e2e/tests/a.spec.ts",
+                    "line": 3,
+                    "column": 1
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-22T14:37:02.710Z",
+                  "annotations": [
+                    {
+                      "type": "tc",
+                      "description": "demo-dup",
+                      "location": {
+                        "file": "/work/e2e/tests/a.spec.ts",
+                        "line": 3,
+                        "column": 1
+                      }
+                    }
+                  ],
+                  "attachments": [
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/work/out/annotations/_raw/artifacts/a-둘째-chromium/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4bb17c2992a2b9ccc470-cb92231fc39dd8572c8b",
+          "file": "a.spec.ts",
+          "line": 3,
+          "column": 1
+        }
+      ],
+      "suites": [
+        {
+          "title": "묶음",
+          "file": "a.spec.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "주석 없음",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 0,
+                      "error": {
+                        "message": "Error: tc 주석은 형식에 맞는 값 하나여야 함: []",
+                        "stack": "Error: tc 주석은 형식에 맞는 값 하나여야 함: []\n    at Object.extraHTTPHeaders (/work/e2e/tests/fixtures.ts:9:13)",
+                        "location": {
+                          "file": "/work/e2e/tests/fixtures.ts",
+                          "column": 13,
+                          "line": 9
+                        },
+                        "snippet": "\u001b[90m   at \u001b[39mfixtures.ts:9\n\n \u001b[90m  7 |\u001b[39m     \u001b[36mconst\u001b[39m [tc] \u001b[33m=\u001b[39m ids\u001b[33m;\u001b[39m\n \u001b[90m  8 |\u001b[39m     \u001b[36mif\u001b[39m (ids\u001b[33m.\u001b[39mlength \u001b[33m!==\u001b[39m \u001b[35m1\u001b[39m \u001b[33m||\u001b[39m \u001b[33m!\u001b[39m\u001b[35m/^[a-z0-9][a-z0-9-]{1,62}$/\u001b[39m\u001b[33m.\u001b[39mtest(tc)) {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m  9 |\u001b[39m       \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\u001b[32m`tc 주석은 형식에 맞는 값 하나여야 함: ${JSON.stringify(ids)}`\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m             \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 10 |\u001b[39m     }\n \u001b[90m 11 |\u001b[39m     \u001b[36mawait\u001b[39m use({ \u001b[32m'x-test-id'\u001b[39m\u001b[33m:\u001b[39m \u001b[32m`${process.env.UIQA_RUN_ID}.${tc}.${testInfo.retry}`\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 12 |\u001b[39m   }\u001b[33m,\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/work/e2e/tests/fixtures.ts",
+                            "column": 13,
+                            "line": 9
+                          },
+                          "message": "Error: tc 주석은 형식에 맞는 값 하나여야 함: []\n\n   at fixtures.ts:9\n\n   7 |     const [tc] = ids;\n   8 |     if (ids.length !== 1 || !/^[a-z0-9][a-z0-9-]{1,62}$/.test(tc)) {\n>  9 |       throw new Error(`tc 주석은 형식에 맞는 값 하나여야 함: ${JSON.stringify(ids)}`);\n     |             ^\n  10 |     }\n  11 |     await use({ 'x-test-id': `${process.env.UIQA_RUN_ID}.${tc}.${testInfo.retry}` });\n  12 |   },\n    at Object.extraHTTPHeaders (/work/e2e/tests/fixtures.ts:9:13)"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-22T14:37:02.715Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "trace",
+                          "contentType": "application/zip",
+                          "path": "/work/out/annotations/_raw/artifacts/a-묶음-주석-없음-chromium/trace.zip"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/work/e2e/tests/fixtures.ts",
+                        "column": 13,
+                        "line": 9
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "4bb17c2992a2b9ccc470-3e1e59d2e8001bdfc287",
+              "file": "a.spec.ts",
+              "line": 4,
+              "column": 29
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-22T14:37:02.210Z",
+    "duration": 525.226,
+    "expected": 2,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}
