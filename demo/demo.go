@@ -52,18 +52,55 @@ type shop struct {
 	sessions map[string]*session
 }
 
-// New는 요청마다 log에 JSON 한 줄을 쓰는 데모 상점 처리기를 만든다.
-func New(log io.Writer) http.Handler {
-	s := &shop{sessions: map[string]*session{}}
+// Route는 데모 상점이 받는 메서드와 경로다.
+type Route struct{ Method, Path string }
+
+// pageFiles는 화면 경로와 static/의 파일 이름이다.
+var pageFiles = map[string]string{"/": "index.html", "/cart": "cart.html", "/checkout": "checkout.html"}
+
+// handlers는 경로와 메서드별 처리기 표다.
+func (s *shop) handlers() map[string]map[string]func(*http.Request) response {
 	routes := map[string]map[string]func(*http.Request) response{
-		"/":           {http.MethodGet: page("index.html")},
-		"/cart":       {http.MethodGet: page("cart.html")},
-		"/checkout":   {http.MethodGet: page("checkout.html")},
 		"/healthz":    {http.MethodGet: health},
 		"/api/items":  {http.MethodGet: listItems},
 		"/api/cart":   {http.MethodGet: s.viewCart, http.MethodPost: s.addToCart},
 		"/api/orders": {http.MethodPost: s.submitOrder},
 	}
+	for path, name := range pageFiles {
+		routes[path] = map[string]func(*http.Request) response{http.MethodGet: page(name)}
+	}
+	return routes
+}
+
+// Routes는 New가 쓰는 표에서 만든 목록이다. 경로와 메서드 순이다.
+func Routes() []Route {
+	var out []Route
+	table := (&shop{}).handlers()
+	for _, path := range slices.Sorted(maps.Keys(table)) {
+		for _, method := range slices.Sorted(maps.Keys(table[path])) {
+			out = append(out, Route{method, path})
+		}
+	}
+	return out
+}
+
+// Pages는 화면 경로별 HTML이다.
+func Pages() (map[string][]byte, error) {
+	out := map[string][]byte{}
+	for path, name := range pageFiles {
+		body, err := static.ReadFile("static/" + name)
+		if err != nil {
+			return nil, err
+		}
+		out[path] = body
+	}
+	return out, nil
+}
+
+// New는 요청마다 log에 JSON 한 줄을 쓰는 데모 상점 처리기를 만든다.
+func New(log io.Writer) http.Handler {
+	s := &shop{sessions: map[string]*session{}}
+	routes := s.handlers()
 	return logged(log, func(r *http.Request) response {
 		methods, ok := routes[r.URL.Path]
 		if !ok {

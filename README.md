@@ -19,6 +19,7 @@
 - healer는 선택자 수정만 제안한다. 보호 경로에서 단언 변경이나 `test.skip`·`test.fixme` 추가가 나오면 실패로 집계한다
 - TC가 선언한 기대 서버 이벤트(메서드, 경로, 상태, 이벤트 이름)를 서버 로그와 대조해 통과·실패·판정 불가와 근거 로그를 남긴다
 - TC마다 trace와 영상을 증거로 남긴다
+- 기획 문서에서 TC 초안을 만든다. 문서에 근거가 없는 내용은 단계가 되지 않고 `gaps`에 남는다
 - 실패 원인을 제품 버그 / 자동화 버그 / 환경 장애 / flaky 4종으로 분류해 집계한다
 - 가상 고객 실험: 자체 호스팅(로컬) 모델만으로 페르소나를 실행해 사용자가 막힌 지점을 모으고, 실제 신호와 겹치는 정도를 측정한다. 겹침이 사전 기준을 넘기 전까지 결과는 가설로 표시한다
 
@@ -38,7 +39,7 @@
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
 | `.github/CODEOWNERS` | 화면 테스트, TC, 실행 선택, 검사기, `.github/`의 소유자 | 있음 |
-| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run` 명령 | 있음 |
+| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft` 명령 | 있음 |
 | `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
 | `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
 | `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
@@ -48,7 +49,9 @@
 | `runrecord/` | TC 실행을 `record.Span`으로 만들어 JSON Lines에 남김 | 있음 |
 | `triage/` | 실패 원인 분류와 집계 | 계획 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML). 형식과 승인 절차는 `tc/README.md` | 형식만 있음 |
-| `testcase/` | TC 파일 읽기와 검사 | 있음 |
+| `testcase/` | TC 파일 읽기, 검사, 쓰기 | 있음 |
+| `draft/` | 기획 문서에서 TC 초안 만들기. 프롬프트는 `draft/prompt.md` | 있음 |
+| `specs/` | 기획 문서. `demo-shop.md`는 합성 문서(`e2e/specs/`는 Playwright planner의 계획) | 있음 |
 | `runner/` | 승인된 에이전트용 TC 선택과 Playwright 실행 | 있음 |
 | `e2e/` | Playwright 프로젝트(TypeScript). seed 테스트 `tests/seed.spec.ts` | 있음 |
 | `e2e/expect/` | 기대값. 사람만 수정 | 계획 |
@@ -92,6 +95,24 @@ go run ./cmd/uiqa run --run <실행 id> --seed-when-empty
 - 테스트는 `./fixtures`에서 `test`와 `expect`를 가져오고 `tc` 주석 하나를 붙임. 요청마다 `x-test-id: <실행 id>.<TC id>.<재시도 번호>`
 - 같은 실행 id를 다시 쓰면 실행이 실패함. 이때 앞 실행의 `_raw/artifacts/`와 `report.json`은 Playwright가 지우거나 덮어씀
 - trace 보기: `npx playwright show-trace ../out/<실행 id>/_raw/artifacts/<폴더>/trace.zip`
+
+## TC 초안
+
+저장소 루트에서 실행. 명령은 모델을 부르지 않고 파일만 쓴다. 모델은 부르는 쪽(bot-runtime 워커나 사람)이 부름
+
+```sh
+go run ./cmd/uiqa draft --spec specs/<name>.md --request <파일>
+go run ./cmd/uiqa draft --spec specs/<name>.md --response <파일> --bot-version <커밋> \
+  --trigger <human|schedule|interject|bot> [--tc tc] [--out out/spans.jsonl]
+```
+
+- `--request`는 모델 입력(지시문, 문서, 데모 앱의 요청 목록과 화면 HTML)을 JSON 파일로 씀. 있는 파일은 덮지 않음
+- `--response`는 모델 응답 파일을 검사해 `tc/<id>.yaml` 초안(`status: draft`)을 만듦. `tc/`에 있는 id는 거부
+- 응답 파일은 `text`, `provider`, `request_model`, `response_model`, `input_tokens`, `output_tokens`, `truncated`. `text`의 모양은 `draft/prompt.md`
+- 근거 인용이 없거나 문서에 없는 단계, 앱에 없는 요청을 쓰는 단계는 `gaps`로 옮김. 규칙은 `docs/design/v0.2.md` #10 절
+- 실행마다 `record.Span` 한 줄(`bot.task_key`는 `ui-qa/draft/<name>`). 거부한 응답은 `failure`, `response_invalid`
+- 커밋과 PR은 사람이 함. 인용이 문서에 있어도 단계가 그 뜻과 맞는지는 사람이 확인함
+- 종료 코드: 0 초안을 만듦, 2 인자 오류·문서 형식이나 64KiB 초과, 3 응답을 쓸 수 없음·`tc/`를 읽지 못함, 4 파일이나 span 쓰기 실패(이번에 만든 TC 파일은 지움)
 
 ## 서버 로그 판정
 
@@ -287,5 +308,7 @@ go test -race ./...
 - 확인한 것(증거 보관): fixture 테스트(`go test -race ./...`, macOS arm64), seed 실행의 `demo-open/` 폴더 생성
 - 못 한 것(증거 보관): 14일 뒤 artifact의 실제 삭제(설정값만 확인)
 - 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함
+- 확인한 것(TC 초안): 가짜 `Model`과 손으로 만든 합성 응답(`draft/testdata/synthetic-demo-shop.json`)으로 검사, 파일 쓰기, span, 종료 코드(`go test -race ./...`, macOS arm64)
+- 못 한 것(TC 초안): 실제 모델 호출. 초안의 품질과 비용, 문서와 앱의 차이를 모델이 찾는 비율, 지시문이 형식을 지키게 하는지. 문서에 없는 `section`은 초안 생성에서 거르지 않고 `tc lint`의 `section_missing`으로 드러남
 - 확인한 것(TC 선택): 가짜 `npx`와 fixture로 검사·선택·종료 코드(`go test -race ./...`, macOS arm64), 승인된 TC가 0개인 저장소에서 `uiqa run --seed-when-empty`가 실제 Playwright로 seed만 실행, 저장소 밖 사본에서 describe·태그·정규식 문자가 든 제목의 승인 TC를 실제로 골라 실행
 - 못 한 것(TC 선택): 승인된 TC의 CI 실행(#14 뒤). 「단언 보호」 워크플로(#4)가 없어 `case_approved`는 PR에서 자동으로 돌지 않음
