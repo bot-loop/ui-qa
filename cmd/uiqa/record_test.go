@@ -1,0 +1,208 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	osexec "os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const spansPath = "out/spans.jsonl"
+
+// recordArgs는 필수 인자를 채운 record 호출이다.
+func recordArgs(extra ...string) []string {
+	return append([]string{"record", "--run", "r1", "--trigger", "human", "--bot-version", "abc123", "--repository", "o/r"}, extra...)
+}
+
+// judged는 judge가 쓴 모양의 결과 파일이 있는 폴더로 옮긴다.
+func judged(t *testing.T, results ...map[string]any) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	writeResultsFile(t, results...)
+}
+
+func writeResultsFile(t *testing.T, results ...map[string]any) {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{"run_id": "r1", "results": results})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "out/r1/results.json", string(data))
+}
+
+func result(tc, verdict string) map[string]any {
+	return map[string]any{"tc": tc, "verdict": verdict, "screen_status": "passed", "duration_ms": 10}
+}
+
+func spans(t *testing.T, path string) []map[string]any {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []map[string]any
+	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+		var s map[string]any
+		if err := json.Unmarshal([]byte(line), &s); err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func noSpans(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat(spansPath); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%s가 있음: %v", spansPath, err)
+	}
+}
+
+func TestRecordCommand(t *testing.T) {
+	judged(t, result("demo-open", "needs_check"), result("demo-order", "fail"))
+	code, stdout, stderr := exec(recordArgs("--output-base", "out/r1")...)
+	if code != exitOK || !strings.Contains(stdout, "span 2개") {
+		t.Fatalf("종료 코드 %d: %s%s", code, stdout, stderr)
+	}
+	got := spans(t, spansPath)
+	if len(got) != 2 || got[0]["bot.task_key"] != "ui-qa/demo-open" || got[1]["bot.task_key"] != "ui-qa/demo-order" ||
+		got[0]["bot.execution_status"] != "undecidable" || got[1]["bot.execution_status"] != "success" ||
+		got[0]["bot.output_ref"] != "out/r1/demo-open" || got[0]["bot.uiqa.assertguard"] != "not_run" {
+		t.Errorf("span %v", got)
+	}
+}
+
+func TestRecordCommandUsage(t *testing.T) {
+	judged(t, result("demo-open", "pass"))
+	for name, args := range map[string][]string{
+		"no_run":          {"record", "--trigger", "human", "--bot-version", "a", "--repository", "o/r"},
+		"no_trigger":      {"record", "--run", "r1", "--bot-version", "a", "--repository", "o/r"},
+		"bad_trigger":     recordArgs("--trigger", "cron"),
+		"no_bot_version":  recordArgs("--bot-version", ""),
+		"no_repository":   recordArgs("--repository", ""),
+		"negative_pr":     recordArgs("--pr", "-1"),
+		"base_only":       recordArgs("--base", "HEAD"),
+		"head_only":       recordArgs("--head", "HEAD"),
+		"extra":           recordArgs("extra"),
+		"empty_out":       recordArgs("--out", ""),
+		"bad_run":         recordArgs("--run", "../x"),
+		"bad_pr_argument": recordArgs("--pr", "x"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if code, _, _ := exec(args...); code != exitUsage {
+				t.Errorf("종료 코드 %d", code)
+			}
+			noSpans(t)
+		})
+	}
+}
+
+func TestRecordCommandInvalidSpan(t *testing.T) {
+	negative := result("demo-order", "pass")
+	negative["duration_ms"] = -1
+	for name, bad := range map[string]map[string]any{
+		"validate": negative,
+		"verdict":  result("demo-order", "ok"),
+		"empty":    {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// 앞의 결과가 맞아도 한 줄도 쓰지 않는다.
+			judged(t, result("demo-open", "pass"), bad)
+			code, _, stderr := exec(recordArgs()...)
+			if code != exitStore || !strings.Contains(stderr, "span을 만들지 못함") {
+				t.Errorf("종료 코드 %d: %s", code, stderr)
+			}
+			noSpans(t)
+		})
+	}
+}
+
+func TestRecordCommandWriteError(t *testing.T) {
+	judged(t, result("demo-open", "pass"))
+	if code, _, stderr := exec(recordArgs("--out", "out/r1")...); code != exitStore {
+		t.Errorf("종료 코드 %d: %s", code, stderr)
+	}
+}
+
+func TestRecordCommandNoResults(t *testing.T) {
+	for name, content := range map[string]string{
+		"no_file":   "",
+		"broken":    "{",
+		"other_run": `{"run_id":"r2","results":[{"tc":"demo-open","verdict":"pass"}]}`,
+		"no_tc":     `{"run_id":"r1","results":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if content != "" {
+				writeFile(t, "out/r1/results.json", content)
+			}
+			code, _, stderr := exec(recordArgs()...)
+			if code != exitUndecidable {
+				t.Fatalf("종료 코드 %d: %s", code, stderr)
+			}
+			got := spans(t, spansPath)
+			if len(got) != 1 || got[0]["bot.task_key"] != "ui-qa/run" || got[0]["bot.execution_status"] != "failure" ||
+				got[0]["bot.uiqa.reason"] != "no_results" {
+				t.Errorf("span %v", got)
+			}
+		})
+	}
+}
+
+// specRepo는 spec을 head로 바꾼 커밋과 판정 결과가 있는 저장소로 옮긴다.
+func specRepo(t *testing.T, head string) {
+	t.Helper()
+	for k, v := range map[string]string{
+		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1",
+		"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+		"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+	} {
+		t.Setenv(k, v)
+	}
+	t.Chdir(t.TempDir())
+	git := func(args ...string) {
+		if out, err := osexec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	spec := filepath.Join("e2e", "tests", "a.spec.ts")
+	for _, content := range []string{"await expect(a).toBe(1);\n", head} {
+		writeFile(t, spec, content)
+		git("add", "-A")
+		git("commit", "-q", "--allow-empty", "-m", "c")
+	}
+	writeResultsFile(t, result("demo-open", "pass"))
+}
+
+func TestRecordCommandAssertguard(t *testing.T) {
+	for name, c := range map[string]struct{ head, want string }{
+		"pass":      {"await expect(a).toBe(1);\n", "pass"},
+		"violation": {"await expect(a).toBe(2);\n", "violation"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			specRepo(t, c.head)
+			code, _, stderr := exec(recordArgs("--pr", "3", "--base", "HEAD~1", "--head", "HEAD")...)
+			if code != exitOK {
+				t.Fatalf("종료 코드 %d: %s", code, stderr)
+			}
+			got := spans(t, spansPath)
+			if len(got) != 1 || got[0]["bot.uiqa.assertguard"] != c.want || got[0]["bot.pr_number"] != 3.0 ||
+				got[0]["bot.review_sha"] != "HEAD" || got[0]["bot.repository"] != "o/r" {
+				t.Errorf("span %v", got)
+			}
+		})
+	}
+	t.Run("error", func(t *testing.T) {
+		specRepo(t, "await expect(a).toBe(1);\n")
+		code, _, stderr := exec(recordArgs("--base", "no-such-commit", "--head", "HEAD")...)
+		if code != exitUndecidable || !strings.Contains(stderr, "단언 검사를 하지 못함") {
+			t.Errorf("종료 코드 %d: %s", code, stderr)
+		}
+		noSpans(t)
+	})
+}

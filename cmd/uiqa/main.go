@@ -23,6 +23,8 @@ const (
 const usage = `사용법: uiqa report-check --run <실행 id>
        uiqa judge --run <실행 id> [--expect <폴더>] [--summary <파일>]
        uiqa evidence --run <실행 id>
+       uiqa record --run <실행 id> --trigger <human|schedule|interject|bot> --bot-version <커밋> --repository <소유자/저장소>
+                   [--pr <번호>] [--base <커밋> --head <커밋>] [--output-base <URL>] [--out <파일>]
        uiqa agentdefs --dir <폴더>
        uiqa heal --run <실행 id> --base <커밋> --policy <파일> --launcher <bot-guard 경로>`
 
@@ -44,6 +46,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return judgeCommand(ctx, args[1:], stdout, stderr)
 		case "evidence":
 			return evidenceCommand(ctx, args[1:], stdout, stderr)
+		case "record":
+			return recordCommand(ctx, args[1:], stdout, stderr)
 		case "agentdefs":
 			return agentdefs(ctx, args[1:], stdout, stderr)
 		case "heal":

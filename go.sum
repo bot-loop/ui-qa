@@ -1,3 +1,5 @@
+github.com/bot-loop/bot-record v0.1.1 h1:gksaFPXtZ+MWwud/QSF2rRJkA8jM9sS3mq9Rbi+58P4=
+github.com/bot-loop/bot-record v0.1.1/go.mod h1:rcKb0p7zpeXF77bKhQJ6JFhRCZ14/pGNTBt4BOcaIF8=
 github.com/tdewolff/parse/v2 v2.25.0 h1:a5gjBNi5lNyrtUxM3Npxqm/BsFCtJ7LwPQJkmLUDFeE=
 github.com/tdewolff/parse/v2 v2.25.0/go.mod h1:OemXEPll2+Sn7pQ6xFxC9cEm1wDnNt1hC2q3jIh+OoI=
 github.com/tdewolff/test v1.0.12 h1:7F21DqIajswxuche0geHdrUZRCWE4oko4b7bcmkkrxk=
