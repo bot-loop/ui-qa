@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/bot-loop/ui-qa/guard"
 )
@@ -31,6 +32,12 @@ const usage = `사용법: assertguard check --base <커밋> --head <커밋> [--j
 const defaultAPIURL = "https://api.github.com"
 
 var repoName = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$`)
+
+// validRepo는 API 경로에서 상위 폴더가 되는 저장소 이름 "."과 ".."도 거부한다.
+func validRepo(s string) bool {
+	_, name, _ := strings.Cut(s, "/")
+	return repoName.MatchString(s) && name != "." && name != ".."
+}
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
@@ -85,7 +92,7 @@ func gate(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	head := flags.String("head", "", "PR의 head 커밋")
 	summaryPath := flags.String("summary", "", "Markdown 요약 파일")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 ||
-		!repoName.MatchString(*repo) || *number <= 0 || *base == "" || *head == "" {
+		!validRepo(*repo) || *number <= 0 || *base == "" || *head == "" {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return exitUsage
 	}
@@ -110,7 +117,7 @@ func gate(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	switch {
 	case errors.Is(verdict, guard.ErrNotApproved):
-		_, _ = fmt.Fprintf(stderr, "승인 없음: %q\nPR 작성자와 마지막 push를 한 사람이 아닌 사람이 %q 라벨을 떼고 다시 달 것\n",
+		_, _ = fmt.Fprintf(stderr, "승인 없음: %q\nPR 작성자도 head 브랜치에 push한 사람도 아닌 사람이 %q 라벨을 떼고 다시 달 것\n",
 			verdict.Error(), guard.ApprovalLabel)
 		return exitFail
 	case verdict != nil:

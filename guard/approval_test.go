@@ -61,7 +61,7 @@ func (f *fakeGitHub) client(t *testing.T) *Client {
 		case pullPath:
 			body = f.pr
 		case activityPath:
-			if got := r.URL.Query().Get("ref"); got != "refs/heads/feat/x" || r.URL.Query().Get("per_page") != "1" {
+			if got := r.URL.Query().Get("ref"); got != "refs/heads/feat/x" || r.URL.Query().Get("per_page") != "100" {
 				t.Errorf("activity 조회 %q", r.URL.RawQuery)
 			}
 			body = f.activity
@@ -91,6 +91,15 @@ func TestApproval(t *testing.T) {
 	actor := func(login, kind string) func(*fakeGitHub) {
 		return func(f *fakeGitHub) { f.events[0]["actor"] = obj{"login": login, "type": kind} }
 	}
+	// 응답은 최근 활동이 먼저다.
+	earlierPush := func(login string) func(*fakeGitHub) {
+		return func(f *fakeGitHub) {
+			f.activity = append(f.activity, obj{
+				"after": "2222222222222222222222222222222222222222", "timestamp": "2026-01-01T09:00:00Z",
+				"actor": obj{"login": login},
+			})
+		}
+	}
 	for _, c := range []struct {
 		name string
 		edit func(*fakeGitHub)
@@ -108,6 +117,7 @@ func TestApproval(t *testing.T) {
 			e["label"] = obj{"name": "enhancement"}
 			f.events = append(f.events, e)
 		}, pass},
+		{"earlier_push_by_other", earlierPush("helper"), pass},
 
 		{"no_label", func(f *fakeGitHub) { f.pr["labels"] = []obj{{"name": "enhancement"}} }, deny},
 		{"no_event", func(f *fakeGitHub) { f.events = []obj{} }, deny},
@@ -122,6 +132,7 @@ func TestApproval(t *testing.T) {
 		{"author", actor("author", "User"), deny},
 		{"author_case", actor("Author", "User"), deny},
 		{"last_pusher", actor("PUSHER", "User"), deny},
+		{"earlier_pusher", earlierPush("Owner"), deny},
 		{"pushed_after_label", func(f *fakeGitHub) { f.activity[0]["timestamp"] = "2026-01-01T10:00:06Z" }, deny},
 		{"same_second", func(f *fakeGitHub) { f.activity[0]["timestamp"] = labelAt }, deny},
 		{"same_second_fraction", func(f *fakeGitHub) {
@@ -137,6 +148,7 @@ func TestApproval(t *testing.T) {
 		}, unknown},
 		{"no_activity", func(f *fakeGitHub) { f.activity = []obj{} }, unknown},
 		{"push_without_actor", func(f *fakeGitHub) { f.activity[0]["actor"] = nil }, unknown},
+		{"earlier_push_without_actor", earlierPush(""), unknown},
 		{"push_without_time", func(f *fakeGitHub) { delete(f.activity[0], "timestamp") }, unknown},
 		{"no_author", func(f *fakeGitHub) { f.pr["user"] = nil }, unknown},
 		{"deleted_fork", func(f *fakeGitHub) { f.pr["head"].(obj)["repo"] = nil }, unknown},

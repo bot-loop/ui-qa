@@ -120,21 +120,27 @@ func (c *Client) PullRequest(ctx context.Context, number int) (PullRequest, erro
 	return pr, nil
 }
 
-// LastPush는 저장소 활동 API에서 브랜치의 가장 최근 활동 하나를 읽는다.
-func (c *Client) LastPush(ctx context.Context, repo, ref string) (Push, error) {
-	var body []struct {
-		After     string    `json:"after"`
-		Timestamp time.Time `json:"timestamp"`
-		Actor     user      `json:"actor"`
+// Pushes는 저장소 활동 API를 마지막 페이지까지 읽어 브랜치의 활동을 최근 것부터 돌려준다.
+func (c *Client) Pushes(ctx context.Context, repo, ref string) ([]Push, error) {
+	var out []Push
+	query := url.Values{"ref": {"refs/heads/" + ref}, "per_page": {"100"}, "direction": {"desc"}}
+	target := c.base.String() + "/repos/" + repo + "/activity?" + query.Encode()
+	for target != "" {
+		var page []struct {
+			After     string    `json:"after"`
+			Timestamp time.Time `json:"timestamp"`
+			Actor     user      `json:"actor"`
+		}
+		next, err := c.get(ctx, target, &page)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range page {
+			out = append(out, Push{SHA: a.After, Actor: a.Actor.Login, At: a.Timestamp})
+		}
+		target = next
 	}
-	query := url.Values{"ref": {"refs/heads/" + ref}, "per_page": {"1"}, "direction": {"desc"}}
-	if _, err := c.get(ctx, c.base.String()+"/repos/"+repo+"/activity?"+query.Encode(), &body); err != nil {
-		return Push{}, err
-	}
-	if len(body) == 0 {
-		return Push{}, fmt.Errorf("%q의 %q 브랜치 활동이 없음", repo, ref)
-	}
-	return Push{SHA: body[0].After, Actor: body[0].Actor.Login, At: body[0].Timestamp}, nil
+	return out, nil
 }
 
 // LabelEvents는 이슈 이벤트를 마지막 페이지까지 읽어 label의 labeled·unlabeled만 돌려준다.

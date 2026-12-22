@@ -18,7 +18,7 @@ type PullRequest struct {
 	Labels                             []string
 }
 
-// Push는 head 브랜치의 가장 최근 활동이다.
+// Push는 head 브랜치의 활동 하나다. 생성, 병합, 삭제도 들어간다.
 type Push struct {
 	SHA, Actor string
 	At         time.Time
@@ -38,7 +38,8 @@ var ErrNotApproved = errors.New("단언 변경에 유효한 승인이 없음")
 // API는 승인 확인에 필요한 GitHub 조회다.
 type API interface {
 	PullRequest(ctx context.Context, number int) (PullRequest, error)
-	LastPush(ctx context.Context, repo, ref string) (Push, error)
+	// Pushes는 브랜치의 모든 활동을 최근 것부터 돌려준다.
+	Pushes(ctx context.Context, repo, ref string) ([]Push, error)
 	LabelEvents(ctx context.Context, number int, label string) ([]LabelEvent, error)
 }
 
@@ -82,19 +83,29 @@ func CheckApproval(ctx context.Context, api API, number int, head string) (strin
 	if strings.EqualFold(last.Actor, pr.Author) {
 		return "", notApproved("PR 작성자 %q가 라벨을 닮", last.Actor)
 	}
-	push, err := api.LastPush(ctx, pr.HeadRepo, pr.HeadRef)
+	pushes, err := api.Pushes(ctx, pr.HeadRepo, pr.HeadRef)
 	if err != nil {
 		return "", err
 	}
+	if len(pushes) == 0 {
+		return "", fmt.Errorf("%q의 %q 브랜치 활동이 없음", pr.HeadRepo, pr.HeadRef)
+	}
+	push := pushes[0]
 	if push.SHA != head {
 		return "", fmt.Errorf("head 브랜치의 마지막 활동 %q가 head %q와 다름", push.SHA, head)
 	}
 	// 시각이 비어 있으면 어느 라벨이든 push보다 뒤가 된다.
-	if push.Actor == "" || push.At.IsZero() {
-		return "", errors.New("마지막 push의 사용자나 시각을 확인하지 못함")
+	if push.At.IsZero() {
+		return "", errors.New("마지막 push의 시각을 확인하지 못함")
 	}
-	if strings.EqualFold(last.Actor, push.Actor) {
-		return "", notApproved("마지막 push를 한 %q가 라벨을 닮", last.Actor)
+	// 앞선 push의 단언 변경도 head에 남아 있으므로 마지막 push만 보지 않는다.
+	for _, p := range pushes {
+		if p.Actor == "" {
+			return "", fmt.Errorf("%q를 push한 사용자를 확인하지 못함", p.SHA)
+		}
+		if strings.EqualFold(last.Actor, p.Actor) {
+			return "", notApproved("head 브랜치에 push한 %q가 라벨을 닮", last.Actor)
+		}
 	}
 	// 같은 초면 앞뒤를 알 수 없어 승인하지 않는다.
 	if last.At.Unix() <= push.At.Unix() {
