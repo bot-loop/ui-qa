@@ -1,0 +1,7 @@
+{
+  "violations": [
+    "expect_binding e2e/tests/cart.spec.ts:1"
+  ],
+  "selectors": [],
+  "review": []
+}

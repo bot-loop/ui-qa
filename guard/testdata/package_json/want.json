@@ -1,0 +1,8 @@
+{
+  "violations": [],
+  "selectors": [],
+  "review": [],
+  "repair": [
+    "outside_repair e2e/package.json:1"
+  ]
+}

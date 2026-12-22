@@ -1,0 +1,10 @@
+{
+  "violations": [],
+  "selectors": [],
+  "review": [
+    "other e2e/tests/cart.spec.ts:5"
+  ],
+  "repair": [
+    "other e2e/tests/cart.spec.ts:5"
+  ]
+}

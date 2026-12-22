@@ -1,0 +1,7 @@
+{
+  "violations": [
+    "disabled_test e2e/tests/cart.spec.ts:3"
+  ],
+  "selectors": [],
+  "review": []
+}

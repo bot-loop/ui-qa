@@ -1,0 +1,8 @@
+{
+  "violations": [
+    "assertion_changed e2e/tests/cart.spec.ts:6",
+    "soft_assertion e2e/tests/cart.spec.ts:6"
+  ],
+  "selectors": [],
+  "review": []
+}
