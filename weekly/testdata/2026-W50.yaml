@@ -1,0 +1,6 @@
+version: 1
+week: 2026-W50
+confirmed:
+  - {run: 101-1, tc: demo-order, cause: product, note: 주문 API가 500을 돌려줌}
+  - {run: 102-1, tc: demo-cart, cause: flaky, note: 다시 실행에서 통과}
+  - {run: 103-1, tc: _run, cause: environment, note: 러너가 도중에 멈춤}

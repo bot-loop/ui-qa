@@ -39,7 +39,7 @@
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
 | `.github/CODEOWNERS` | 화면 테스트, TC, 실행 선택, 검사기, `.github/`의 소유자 | 있음 |
-| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft`, `rerun`, `triage`, `mutate` 명령 | 있음 |
+| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft`, `rerun`, `triage`, `mutate`, `weekly` 명령 | 있음 |
 | `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
 | `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
 | `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
@@ -48,6 +48,8 @@
 | `evidence/` | TC별 trace, 영상, 서버 로그, 판정 보관 | 있음 |
 | `runrecord/` | TC 실행을 `record.Span`으로 만들어 JSON Lines에 남김 | 있음 |
 | `triage/` | 실패 원인 후보, 확정 파일 `triage/<주>.yaml`, 주간 분포 | 있음 |
+| `weekly/` | 저장된 한 주의 실행 결과로 주간 보고 만들기. 합성 고정 자료는 `weekly/testdata/` | 있음 |
+| `docs/reports/` | 실제 실행의 주간 보고와 만드는 절차 | 절차만 있음 |
 | `mutate/` | 기대값을 뒤집어 다시 판정. 시험 묶음은 `mutate/testdata/demo/` | 있음 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML). 형식과 승인 절차는 `tc/README.md` | 형식만 있음 |
 | `testcase/` | TC 파일 읽기, 검사, 쓰기 | 있음 |
@@ -246,6 +248,28 @@ confirmed:
 - 보고는 확정 수와 미확정 후보 수를 다른 칸에 적고 더하지 않음. seed 실행과 다시 실행은 세지 않음
 - 종료 코드: 0, 1 `lint`가 오류를 찾음, 2 인자·주·확정 파일 오류나 없는 실패의 확정, 3 판정 결과·보고서·실행 폴더를 읽지 못함이나 그 주의 실행 0개, 4 `triage.json`이나 `selection.json`이 이미 있음
 
+## 주간 보고
+
+저장소 루트에서 끝난 주를 대상으로 함. 모으기, 확정, 보고 절차는 `docs/reports/README.md`
+
+```sh
+go run ./cmd/uiqa weekly --week 2026-W52 --runs <폴더> [--tc tc] [--triage triage/2026-W52.yaml] [--out docs/reports/2026-W52.md]
+```
+
+| 지표 | 정의 |
+|---|---|
+| 실행 수 | `mode`가 `approved`이고 판정 결과가 있는 실행. seed 실행, 결과를 남기지 못한 실행(seed 포함), `selection.json`이 없는 폴더는 따로 적음. 다시 실행은 세지 않음 |
+| TC 실행 수, 판정별 수 | 「실행 수」에 든 실행의 `results.json` 결과 수 |
+| flaky율 | 확정된 `flaky` 수 / TC 실행 수. `_run`의 확정은 TC 실행이 아니라 분자에서 뺌. 미확정 `flaky` 후보 수를 따로 적음 |
+| 단언 보호 위반 | 위반이 나온 실행 수 / 검사한 실행 수. `seed`와 `approved` 모두. 검사하지 않은 실행 수와 코드별 개수를 함께 적음. `단언-승인`으로 승인한 변경도 들어감 |
+| 실패 원인 분포 | 「실패 원인 분류」의 주간 분포. 확정과 후보를 다른 칸에 적음 |
+| 에이전트 TC 비율 | `approved` TC 가운데 `agent`의 비율과 `draft` 수. 보고를 만든 때의 `tc/` 기준 |
+
+- 비율은 백분율(소수점 첫째 자리)과 분자, 분모를 함께 적음. 분모가 0이면 `계산하지 않음(0건)`
+- 보고에는 숫자, 실행 id, TC id, 위반 코드, 확정 항목의 `note`만 넣음. 로그와 화면 문구는 넣지 않음
+- 단언 보호 결과는 PR의 CI 실행이 `out/<실행 id>/assertguard.json`에 남김. 위반은 그 단계를 실패로 만들지 않음. push 실행은 「검사하지 않은 실행」
+- 종료 코드: 0, 2 인자·주·확정 파일·TC 파일 오류나 끝나지 않은 주, 3 그 주의 실행 0개나 실행 자료를 읽지 못함, 4 파일 쓰기 실패나 이미 있음
+
 ## 기대값 뒤집기
 
 저장소 루트에서 끝난 실행을 대상으로 함. 브라우저를 다시 띄우지 않고 같은 보고서와 서버 로그로 다시 판정
@@ -271,6 +295,7 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 - merge-base와 head의 파일 내용을 비교. 보호 경로는 `e2e/tests/**`, `e2e/expect/**`, `e2e/playwright.config.ts`. `tc/**`는 승인 상태를 검사(`tc/README.md`는 제외)
 - 결과 JSON(`violations`, `selectors`, `review`)은 stdout, `--json`을 주면 파일. 위반 요약은 stderr
 - 종료 코드: 0 통과, 1 위반, 2 인자 오류, 3 확인 실패(git 실패, 없는 커밋, 심볼릭 링크, 서브모듈), 4 결과 저장 실패
+- CI `e2e` job은 PR 실행에서 `check` 결과를 증거 artifact에 남김(주간 보고의 집계 자료). 병합을 막지 않음
 - `go run`은 0이 아닌 종료 코드를 1로 바꿈. 코드를 구분하는 호출은 빌드한 파일로 실행
 - CI 워크플로(`.github/workflows/assertguard.yml`)는 아직 없음(#4). 지금 PR에서는 검사가 자동으로 돌지 않음
 
@@ -378,3 +403,5 @@ go test -race ./...
 - 못 한 것(실패 분류): 후보가 맞는 비율(확정이 쌓여야 비교 가능), ubuntu 러너의 오류 문구, 실패가 있는 CI 실행의 다시 실행과 두 번째 `record`, `gh run download`가 만드는 폴더 모양
 - 확인한 것(기대값 뒤집기): fixture 테스트(`go test -race ./...`, macOS arm64), 시험 묶음의 실제 Playwright 실행에서 28개를 뒤집어 27개를 잡음(`docs/measurements/mutation.md`)
 - 못 한 것(기대값 뒤집기): 승인된 TC의 결과(#14 뒤). spec 안의 `expect`가 약한지와 기대값에 적지 않은 이벤트는 이 측정으로 찾지 못함
+- 확인한 것(주간 보고): 합성 고정 자료의 집계와 보고, 명령의 종료 코드(`go test -race ./...`, macOS arm64)
+- 못 한 것(주간 보고): 실제 1주 보고(`selection.json`을 남기는 실행이 한 주 쌓이고 사람이 원인을 확정해야 함), `gh run download`가 만드는 폴더 모양. 「사람이 찾은 사용성 문제 수」는 이 저장소에 자료가 없어 넣지 않음

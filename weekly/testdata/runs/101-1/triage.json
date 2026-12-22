@@ -1,0 +1,1 @@
+{"version":1,"run_id":"101-1","failures":[{"tc":"demo-order","verdict":"fail","candidate":"product","rules":["server_log"]}]}

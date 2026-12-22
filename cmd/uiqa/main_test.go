@@ -64,6 +64,14 @@ func TestUsage(t *testing.T) {
 		{"mutate", "--run", "../x"},
 		{"mutate", "--run", "a", "extra"},
 		{"mutate", "--run", "a", "--expect", ""},
+		{"weekly"},
+		{"weekly", "--week", "2026-W50"},
+		{"weekly", "--runs", "runs"},
+		{"weekly", "--week", "2025-W53", "--runs", "runs"},
+		{"weekly", "--week", "2026-W50", "--runs", "runs", "extra"},
+		{"weekly", "--week", "2026-W50", "--runs", "runs", "--tc", ""},
+		{"weekly", "--week", "2026-W50", "--runs", "runs", "--triage", ""},
+		{"weekly", "--week", "2026-W50", "--runs", "runs", "--out", ""},
 	} {
 		if code, _, _ := exec(args...); code != exitUsage {
 			t.Errorf("%q: 종료 코드 %d", args, code)

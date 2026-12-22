@@ -234,3 +234,21 @@ func TestE2EJobClassifiesFailures(t *testing.T) {
 		t.Error("check job이 uiqa triage lint를 돌리지 않음")
 	}
 }
+
+// PR 실행은 증거를 모으기 전에 단언 보호 검사 결과를 실행 폴더에 남긴다. 위반(1)만 넘기고 나머지 코드는 실패다.
+func TestE2EJobKeepsGuardResult(t *testing.T) {
+	_, job := e2eJob(t)
+	const step = `      - name: 단언 보호 검사 결과
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          go build -o "$RUNNER_TEMP/assertguard" ./cmd/assertguard
+          "$RUNNER_TEMP/assertguard" check --base "$BASE_SHA" --head "$HEAD_SHA" --json "out/$UIQA_RUN_ID/assertguard.json" || [ $? -eq 1 ]
+      - name: 증거 수집
+`
+	if !strings.Contains(job, step) {
+		t.Error("e2e job의 증거 수집 앞에 단언 보호 검사 결과 단계가 없거나 다름")
+	}
+}

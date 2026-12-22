@@ -1,0 +1,1 @@
+{"violations":[{"code":"assertion_changed","path":"e2e/tests/demo-cart.spec.ts","line":3},{"code":"disabled_test","path":"e2e/tests/demo-cart.spec.ts","line":5}],"selectors":[],"review":[]}

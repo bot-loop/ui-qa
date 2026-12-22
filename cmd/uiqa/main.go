@@ -36,7 +36,8 @@ const usage = `사용법: uiqa report-check --run <실행 id>
        uiqa triage classify --run <실행 id>
        uiqa triage lint [--dir <폴더>]
        uiqa triage report --week <2026-W52> --runs <폴더> [--dir <폴더>]
-       uiqa mutate --run <실행 id> [--expect <폴더>] [--doc <Markdown 파일>]`
+       uiqa mutate --run <실행 id> [--expect <폴더>] [--doc <Markdown 파일>]
+       uiqa weekly --week <2026-W52> --runs <폴더> [--tc <폴더>] [--triage <파일>] [--out <파일>]`
 
 var runIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
@@ -74,6 +75,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return triageCommand(ctx, args[1:], stdout, stderr)
 		case "mutate":
 			return mutateCommand(ctx, args[1:], stdout, stderr)
+		case "weekly":
+			return weeklyCommand(ctx, args[1:], stdout, stderr)
 		}
 	}
 	return usageError(stderr)
