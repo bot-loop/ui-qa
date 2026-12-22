@@ -1,0 +1,180 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/bot-loop/ui-qa/judge"
+	"github.com/bot-loop/ui-qa/report"
+	"github.com/bot-loop/ui-qa/serverlog"
+)
+
+// judgeCommand는 저장소 루트에서 실행한다.
+func judgeCommand(_ context.Context, args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("judge", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	runID := flags.String("run", "", "실행 id")
+	expectDir := flags.String("expect", filepath.Join("e2e", "expect"), "기대값 폴더")
+	summaryPath := flags.String("summary", "", "Markdown 요약 파일")
+	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || !runIDPattern.MatchString(*runID) || *expectDir == "" {
+		return usageError(stderr)
+	}
+
+	r, problems, err := report.Load(reportPath(*runID))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "보고서를 읽지 못함: %q\n", err.Error())
+		return exitUndecidable
+	}
+	// TC를 정할 수 없거나 결과가 하나가 아니면 판정하지 않는다.
+	blocking := []string{"no_tc", "duplicate_tc", "retried", "run_error"}
+	problems = slices.DeleteFunc(problems, func(p report.Problem) bool { return !slices.Contains(blocking, p.Code) })
+	if len(problems) > 0 {
+		printProblems(stderr, problems)
+		return exitUndecidable
+	}
+
+	expectations, baselines, err := loadExpected(*expectDir, r)
+	switch {
+	case errors.Is(err, errTCID):
+		_, _ = fmt.Fprintf(stderr, "%q\n", err.Error())
+		return exitUndecidable
+	case err != nil:
+		_, _ = fmt.Fprintf(stderr, "기대값을 읽지 못함: %q\n", err.Error())
+		return exitUsage
+	}
+
+	log, logErr := serverlog.Read(filepath.Join("out", *runID, "_raw", "server.jsonl"))
+	result := judge.Judge(*runID, r, log, logErr, expectations, baselines)
+
+	if err := writeResults(filepath.Join("out", *runID, "results.json"), result); err != nil {
+		_, _ = fmt.Fprintf(stderr, "결과를 쓰지 못함: %q\n", err.Error())
+		return exitStore
+	}
+	if *summaryPath != "" {
+		if err := os.WriteFile(*summaryPath, []byte(judgeSummary(result)), 0o644); err != nil {
+			_, _ = fmt.Fprintf(stderr, "요약을 쓰지 못함: %q\n", err.Error())
+			return exitStore
+		}
+	}
+	printResults(stdout, stderr, result)
+
+	count := countVerdicts(result)
+	switch {
+	case count[judge.Fail] > 0:
+		return exitFail
+	case count[judge.Undecidable] > 0 || len(result.Results) == 0:
+		return exitUndecidable
+	default:
+		return exitOK
+	}
+}
+
+var errTCID = errors.New("TC id 형식 오류")
+
+// loadExpected는 보고서에 있는 TC의 기대값과 기준 화면을 읽는다. 파일이 없는 TC는 넣지 않는다.
+func loadExpected(dir string, r report.Report) (map[string]judge.Expectation, judge.Baselines, error) {
+	expectations := map[string]judge.Expectation{}
+	baselines := judge.Baselines{}
+	for _, t := range r.Tests {
+		// TC id는 테스트 코드에서 온 값이다. 경로와 출력에 쓰기 전에 형식을 확인한다.
+		if !judge.ValidID(t.TC) {
+			return nil, nil, fmt.Errorf("%w: %q", errTCID, t.TC)
+		}
+		e, err := judge.LoadExpectation(filepath.Join(dir, t.TC+".yaml"))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		expectations[t.TC] = e
+		if baselines[t.TC], err = judge.LoadBaselines(dir, e); err != nil {
+			return nil, nil, err
+		}
+	}
+	return expectations, baselines, nil
+}
+
+// writeResults는 임시 파일에 쓴 뒤 path로 옮긴다. path가 이미 있으면 덮지 않고 오류다.
+func writeResults(path string, run judge.Run) (err error) {
+	data, err := json.MarshalIndent(run, "", "  ")
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".results-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if removeErr := os.Remove(f.Name()); err == nil {
+			err = removeErr
+		}
+	}()
+	_, err = f.Write(append(data, '\n'))
+	if err := errors.Join(err, f.Chmod(0o644), f.Close()); err != nil {
+		return err
+	}
+	// Rename은 기존 파일을 덮으므로 대상이 있으면 실패하는 Link를 쓴다.
+	return os.Link(f.Name(), path)
+}
+
+func countVerdicts(run judge.Run) map[judge.Verdict]int {
+	count := map[judge.Verdict]int{}
+	for _, r := range run.Results {
+		count[r.Verdict]++
+	}
+	return count
+}
+
+func countLine(run judge.Run) string {
+	count := countVerdicts(run)
+	return fmt.Sprintf("통과 %d, 실패 %d, 판정 불가 %d, 확인 필요 %d",
+		count[judge.Pass], count[judge.Fail], count[judge.Undecidable], count[judge.NeedsCheck])
+}
+
+func reasonCodes(reasons []judge.Reason) string {
+	codes := make([]string, len(reasons))
+	for i, r := range reasons {
+		codes[i] = r.Code
+		if r.Line > 0 {
+			codes[i] += fmt.Sprintf("(로그 %d번 줄)", r.Line)
+		}
+	}
+	return strings.Join(codes, ", ")
+}
+
+// TC id는 형식을 확인한 값이다. Detail은 로그와 첨부에서 온 문구라 %q로 쓴다.
+func printResults(stdout, stderr io.Writer, run judge.Run) {
+	for _, r := range run.Results {
+		_, _ = fmt.Fprintln(stdout, strings.TrimSpace(fmt.Sprintf("%s %s %s", r.Verdict, r.TC, reasonCodes(r.Reasons))))
+		if r.Verdict == judge.NeedsCheck {
+			_, _ = fmt.Fprintf(stdout, "::warning::%s 확인 필요: %s\n", r.TC, reasonCodes(r.Reasons))
+		}
+		for _, reason := range r.Reasons {
+			_, _ = fmt.Fprintf(stderr, "%s %s %q\n", r.TC, reason.Code, reason.Detail)
+		}
+	}
+	_, _ = fmt.Fprintln(stdout, countLine(run))
+}
+
+// judgeSummary에는 형식이 정해진 값(TC id, 판정, 이유 코드, 줄 번호)만 넣는다.
+func judgeSummary(run judge.Run) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## 서버 로그 판정\n\n- %s\n", countLine(run))
+	if len(run.Results) > 0 {
+		b.WriteString("\n| TC | 판정 | 이유 |\n|---|---|---|\n")
+		for _, r := range run.Results {
+			fmt.Fprintf(&b, "| %s | %s | %s |\n", r.TC, r.Verdict, reasonCodes(r.Reasons))
+		}
+	}
+	return b.String()
+}

@@ -1,0 +1,9 @@
+# 시험용 예시. 실제 기대값은 사람이 e2e/expect/에 둔다.
+version: 1
+tc: demo-order
+ordered: true
+events:
+  - {method: POST, path: /api/cart, status: 201, event: cart.item_added}
+  - {method: POST, path: /api/orders, status: 201, event: order.submitted}
+screens:
+  - {name: order-done, max_diff_ratio: 0.01}
