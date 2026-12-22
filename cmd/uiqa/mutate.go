@@ -40,6 +40,10 @@ func mutateCommand(_ context.Context, args []string, stdout, stderr io.Writer) i
 		printProblems(stderr, problems)
 		return exitUndecidable
 	}
+	if _, err := expectedTCs(*expectDir, isSet(flags, "expect")); err != nil {
+		_, _ = fmt.Fprintf(stderr, "기대값을 읽지 못함: %q\n", err.Error())
+		return exitUsage
+	}
 	expectations, baselines, err := loadExpected(*expectDir, r)
 	switch {
 	case errors.Is(err, errTCID):

@@ -24,6 +24,12 @@ func rerunCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || !runIDPattern.MatchString(*runID) || *expectDir == "" {
 		return usageError(stderr)
 	}
+	// 다시 돌릴 TC가 없어도 잘못 적은 경로는 오류다.
+	required := isSet(flags, "expect")
+	if _, err := expectedTCs(*expectDir, required); err != nil {
+		_, _ = fmt.Fprintf(stderr, "기대값을 읽지 못함: %q\n", err.Error())
+		return exitUsage
+	}
 	rerunID, err := runner.RerunID(*runID)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%q\n", err.Error())
@@ -51,7 +57,8 @@ func rerunCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		return exitUndecidable
 	}
 
-	code := judgeCommand(ctx, []string{"--run", rerunID, "--expect", *expectDir}, stdout, stderr)
+	code := judgeReport(judgeInput{runID: rerunID, expectDir: *expectDir, expectRequired: required, partial: true},
+		stdout, stderr)
 	if code == exitUsage || code == exitStore {
 		return code
 	}

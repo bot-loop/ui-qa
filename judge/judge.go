@@ -63,6 +63,8 @@ type Result struct {
 type Run struct {
 	RunID   string   `json:"run_id"`
 	Results []Result `json:"results"` // TC id 순
+	// NotInReport는 기대값 파일은 있는데 보고서에 없어 판정하지 않은 TC id다. id 순.
+	NotInReport []string `json:"not_in_report,omitempty"`
 }
 
 // Judge는 보고서의 테스트마다 판정을 낸다. 파일을 읽지 않는다.

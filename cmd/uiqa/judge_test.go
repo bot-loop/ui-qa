@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -238,5 +239,64 @@ func TestJudgeCommandUsage(t *testing.T) {
 		if code, _, _ := exec(args...); code != exitUsage {
 			t.Errorf("%q: 종료 코드 %d", args, code)
 		}
+	}
+}
+
+func TestJudgeCommandExpectPath(t *testing.T) {
+	for name, c := range map[string]struct {
+		files map[string]string
+		args  []string
+	}{
+		"missing_dir":     {nil, []string{"--expect", "e2e/expcet"}},
+		"missing_default": {nil, []string{"--expect", "e2e/expect"}},
+		"not_dir":         {map[string]string{"file": "x"}, []string{"--expect", "file"}},
+		"default_not_dir": {map[string]string{"e2e/expect": "x"}, nil},
+		"yml":             {map[string]string{"e2e/expect/demo-open.yml": openExpect}, nil},
+		"yml_other_tc":    {map[string]string{"e2e/expect/demo-order.yml": openExpect}, nil},
+		"upper_ext":       {map[string]string{"e2e/expect/demo-order.YAML": openExpect}, nil},
+		"bad_name":        {map[string]string{"e2e/expect/Demo_Order.yaml": openExpect}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			judgeRun(t, openLine, spec{"demo-open", "passed"})
+			for path, text := range c.files {
+				writeFile(t, path, text)
+			}
+			code, stdout, stderr := exec(append([]string{"judge", "--run", "r1"}, c.args...)...)
+			if code != exitUsage || !strings.Contains(stderr, "기대값을 읽지 못함") {
+				t.Errorf("종료 코드 %d: %s%s", code, stdout, stderr)
+			}
+			noResults(t)
+		})
+	}
+}
+
+func TestJudgeCommandNotInReport(t *testing.T) {
+	judgeRun(t, openLine, spec{"demo-open", "passed"})
+	writeFile(t, "e2e/expect/demo-open.yaml", openExpect)
+	writeFile(t, "e2e/expect/demo-order.yaml", openExpect)
+	writeFile(t, "e2e/expect/demo-cart.yaml", openExpect)
+	// 파일 확장자가 아니거나 하위 폴더에 있으면 기대값이 아니다.
+	writeFile(t, "e2e/expect/README.md", "x")
+	writeFile(t, "e2e/expect/screens/demo-open/home.png", "x")
+	writeFile(t, "e2e/expect/old.yaml/demo-old.yaml", "x")
+
+	code, stdout, stderr := exec("judge", "--run", "r1", "--summary", "summary.md")
+	if code != exitOK {
+		t.Fatalf("종료 코드 %d: %s", code, stderr)
+	}
+	want := "pass demo-open\n" +
+		"not_in_report demo-cart\n::warning::demo-cart 기대값은 있는데 보고서에 없음\n" +
+		"not_in_report demo-order\n::warning::demo-order 기대값은 있는데 보고서에 없음\n" +
+		"통과 1, 실패 0, 판정 불가 0, 확인 필요 0\n"
+	if stdout != want {
+		t.Errorf("stdout %q", stdout)
+	}
+	summary, err := os.ReadFile("summary.md")
+	if err != nil || !strings.Contains(string(summary), "- 기대값은 있는데 보고서에 없는 TC: demo-cart, demo-order\n") {
+		t.Errorf("요약 %q, %v", summary, err)
+	}
+	run := readResults(t)
+	if len(run.Results) != 1 || !slices.Equal(run.NotInReport, []string{"demo-cart", "demo-order"}) {
+		t.Errorf("results.json = %+v", run)
 	}
 }

@@ -147,6 +147,9 @@ screens:
 | `screens` | 선택. `name`은 TC id 형식이고 겹치지 않음, `max_diff_ratio`는 0 이상 1 미만 |
 
 - 모르는 필드, 빠진 필드, 중복 키, 두 번째 문서는 오류
+- `--expect`에 적은 폴더가 없거나 폴더가 아니면 오류. 적지 않았고 `e2e/expect/`가 없으면 기대값 없이 판정
+- 기대값 폴더의 `.yml`, 대문자 확장자(`.YAML`), 이름이 TC id 형식이 아닌 `.yaml` 파일은 오류. 하위 폴더는 보지 않음
+- 기대값 파일이 있는데 보고서에 없는 TC는 `not_in_report <TC>`와 `::warning::`으로 표시하고 `results.json`의 `not_in_report`와 요약에 남김. 승인 전 TC의 기대값도 여기에 나오므로 판정 수와 종료 코드는 그대로. 일부만 돌리는 `rerun`은 표시하지 않음
 - 기대값에 없는 요청 가운데 `GET`, `HEAD`, `OPTIONS`가 아닌 것은 `unexpected_write`로 실패
 - 화면은 `testInfo.attach('screen:<name>', ...)`의 PNG와 `<기대값 폴더>/screens/<TC id>/<name>.png`를 비교. 색 허용값 없음
 - `pass`, `fail`, `undecidable`(로그나 첨부로 정할 수 없음), `needs_check`(기대값이나 기준 화면이 없음, 허용 비율 안의 차이). `needs_check`는 `::warning::`을 내고 통과 수에 넣지 않음

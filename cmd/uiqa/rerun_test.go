@@ -94,3 +94,40 @@ func removeFile(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 }
+
+// 다시 실행은 실패한 TC만 돌리므로 다른 TC의 기대값을 보고서에 없다고 표시하지 않는다.
+func TestRerunCommandPartialReport(t *testing.T) {
+	failedRun(t, "fail", "missing")
+	writeFile(t, "e2e/expect/demo-open.yaml", openExpect)
+	code, stdout, stderr := exec("rerun", "--run", "r1")
+	if code != exitOK || strings.Contains(stdout, "not_in_report") {
+		t.Errorf("종료 코드 %d: %s%s", code, stdout, stderr)
+	}
+}
+
+// 다시 돌릴 TC가 없어도 --expect의 오타는 오류이고, 적지 않은 기본 폴더는 없어도 된다.
+func TestRerunCommandExpectPath(t *testing.T) {
+	failedRun(t, "pass", "")
+	if code, stdout, stderr := exec("rerun", "--run", "r1", "--expect", "e2e/expcet"); code != exitUsage {
+		t.Errorf("종료 코드 %d: %s%s", code, stdout, stderr)
+	}
+	failedRun(t, "fail", "missing")
+	if err := os.RemoveAll("e2e/expect"); err != nil {
+		t.Fatal(err)
+	}
+	if code, stdout, stderr := exec("rerun", "--run", "r1"); code != exitOK {
+		t.Errorf("종료 코드 %d: %s%s", code, stdout, stderr)
+	}
+}
+
+// 다시 실행하는 TC의 기대값 폴더 오류는 실행하기 전에 낸다.
+func TestRerunCommandBadExpectName(t *testing.T) {
+	failedRun(t, "fail", "missing")
+	writeFile(t, "e2e/expect/demo-open.yml", openExpect)
+	if code, stdout, stderr := exec("rerun", "--run", "r1"); code != exitUsage {
+		t.Errorf("종료 코드 %d: %s%s", code, stdout, stderr)
+	}
+	if _, err := os.Stat("out/r1-r1"); !os.IsNotExist(err) {
+		t.Errorf("실행함: %v", err)
+	}
+}
