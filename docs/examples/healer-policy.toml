@@ -1,0 +1,24 @@
+# healer를 bot-guard로 실행하는 정책 예시. 형식은 bot-guard의 docs/design/tasks/bg-11.md.
+# /srv/ui-qa는 저장소 위치, <실행 id>는 --run 값으로 바꿈. 적은 경로는 모두 있어야 함.
+# 명령 인자와 절차는 docs/agents.md.
+version = 1
+
+[filesystem]
+# node_modules, 브라우저, 빌드한 데모, Node와 Claude Code 설치 위치
+read = ["/srv/ui-qa/e2e/node_modules", "/srv/ms-playwright", "/srv/uiqa-demo", "/opt/node"]
+# 쓰기는 작업 사본만
+write = ["/srv/ui-qa/out/<실행 id>/_heal/work"]
+
+[network]
+# 모델 API 하나. 데모는 샌드박스 안에서 뜨므로 적지 않음
+domains = ["api.anthropic.com"]
+
+[env]
+path = ["/opt/node/bin", "/usr/bin", "/bin"]
+# 저장소에 쓸 수 있는 토큰은 넣지 않음
+pass = ["ANTHROPIC_API_KEY", "UIQA_DEMO_BIN", "PLAYWRIGHT_BROWSERS_PATH"]
+
+[backend]
+kind = "srt"
+package_dir = "/opt/srt/node_modules/@anthropic-ai/sandbox-runtime"
+node = "/opt/node/bin/node"
