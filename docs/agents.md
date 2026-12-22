@@ -60,7 +60,7 @@ bin/uiqa heal --run "$UIQA_RUN_ID" --base HEAD --policy <정책 파일> --launch
 | 결과 | 뜻 | 종료 코드 |
 |---|---|---|
 | `proposed` | 선택자만 바뀌었고 다시 실행해 모두 통과 | 0 |
-| `rejected` | 수리 검사 위반, 또는 다시 실행에 실패·skip | 1 |
+| `rejected` | 수리 검사 위반, 또는 다시 실행에 실패·skip·playwright의 0이 아닌 종료 | 1 |
 | `no_change` | 바뀐 것이 없거나 실패한 TC가 없음 | 1 |
 | 확인 실패 | 런처의 거부(125), 시간 초과(10분), 에이전트 비정상 종료. 작업 사본을 지움 | 3 |
 | 저장 실패 | `heal.json`, `proposal.patch`를 쓰지 못함 | 4 |

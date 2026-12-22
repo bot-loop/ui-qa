@@ -184,3 +184,18 @@ func TestSpanValidates(t *testing.T) {
 		t.Errorf("%d줄", lines)
 	}
 }
+
+// 단언 검사를 하지 못한 실행은 화면 판정과 관계없이 봇 실행의 실패다.
+func TestSpanAssertguardError(t *testing.T) {
+	r := Run{
+		RunID: "r1", BotVersion: "abc", Trigger: "human", Assertguard: AssertguardError,
+		Result: judge.Result{TC: "demo-open", Verdict: judge.Pass, ScreenStatus: "passed"},
+	}
+	s, err := Span(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s[record.ExecutionStatus] != "failure" || s[attrAssertguard] != "error" || s[attrVerdict] != "pass" {
+		t.Errorf("span %v", s)
+	}
+}

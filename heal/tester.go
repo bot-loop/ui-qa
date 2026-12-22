@@ -16,6 +16,9 @@ import (
 
 const testTimeout = 10 * time.Minute
 
+// ErrExit는 보고서는 읽었지만 playwright가 0이 아닌 코드로 끝났다는 뜻이다. Tester는 보고서를 함께 돌려준다.
+var ErrExit = errors.New("playwright가 실패 종료")
+
 // Playwright는 workDir/e2e의 화면 테스트를 샌드박스 밖에서 실행하는 Tester다.
 // CheckRepair를 통과한 작업 사본에만 쓴다.
 type Playwright struct {
@@ -24,7 +27,7 @@ type Playwright struct {
 	Stdout, Stderr io.Writer
 }
 
-// Test는 새 실행 id로 테스트를 돌린다. 실패한 테스트가 있어도 보고서가 있으면 오류가 아니다.
+// Test는 새 실행 id로 테스트를 돌린다. 보고서가 있어도 종료 코드가 0이 아니면 ErrExit를 함께 돌려준다.
 func (p Playwright) Test(ctx context.Context, workDir string) (report.Report, error) {
 	ctx, cancel := context.WithTimeout(ctx, testTimeout)
 	defer cancel()
@@ -45,6 +48,9 @@ func (p Playwright) Test(ctx context.Context, workDir string) (report.Report, er
 	r, _, err := report.Load(filepath.Join(workDir, "out", runID, "_raw", "report.json"))
 	if err != nil {
 		return report.Report{}, errors.Join(err, runErr)
+	}
+	if runErr != nil {
+		return r, fmt.Errorf("%w: %w", ErrExit, runErr)
 	}
 	return r, nil
 }

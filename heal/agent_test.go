@@ -3,6 +3,7 @@ package heal
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,8 +80,8 @@ mkdir -p ../out/$UIQA_RUN_ID/_raw
 echo '{"config":{"version":"1.66.1"},"errors":[{"message":"boom"}]}' > ../out/$UIQA_RUN_ID/_raw/report.json
 exit 1`)
 	r, err := Playwright{Demo: "/demo"}.Test(t.Context(), workDir(t))
-	if err != nil {
-		t.Fatal(err)
+	if !errors.Is(err, ErrExit) {
+		t.Fatalf("오류 = %v", err)
 	}
 	if len(r.Errors) != 1 {
 		t.Errorf("report = %+v", r)

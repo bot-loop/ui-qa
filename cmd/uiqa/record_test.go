@@ -179,6 +179,81 @@ func specRepo(t *testing.T, head string) {
 	writeResultsFile(t, result("demo-open", "pass"))
 }
 
+// headSHA는 작업 폴더 저장소의 HEAD 커밋 해시다.
+func headSHA(t *testing.T) string {
+	t.Helper()
+	out, err := osexec.Command("git", "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// --head가 이름이어도 bot.review_sha에는 40자 커밋 해시를 남긴다.
+func TestRecordCommandResolvesHead(t *testing.T) {
+	for _, head := range []string{"HEAD", "main"} {
+		t.Run(head, func(t *testing.T) {
+			specRepo(t, "await expect(a).toBe(1);\n")
+			code, _, stderr := exec(recordArgs("--pr", "3", "--base", "HEAD~1", "--head", head)...)
+			if code != exitOK {
+				t.Fatalf("종료 코드 %d: %s", code, stderr)
+			}
+			got := spans(t, spansPath)
+			sha, _ := got[0]["bot.review_sha"].(string)
+			if len(sha) != 40 || sha != headSHA(t) {
+				t.Errorf("bot.review_sha %q", sha)
+			}
+		})
+	}
+}
+
+// 단언 검사를 하지 못하면 TC마다 failure span을 남기고 3으로 끝난다. 해석하지 못한 --head는 남기지 않는다.
+func TestRecordCommandAssertguardError(t *testing.T) {
+	for name, c := range map[string]struct {
+		base, head string
+		resolved   bool
+	}{
+		"bad_base": {"no-such-commit", "HEAD", true},
+		"bad_head": {"HEAD~1", "no-such-commit", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			specRepo(t, "await expect(a).toBe(1);\n")
+			writeResultsFile(t, result("demo-open", "pass"), result("demo-order", "fail"))
+			code, _, stderr := exec(recordArgs("--pr", "3", "--base", c.base, "--head", c.head)...)
+			if code != exitUndecidable || !strings.Contains(stderr, "단언 검사를 하지 못함") {
+				t.Fatalf("종료 코드 %d: %s", code, stderr)
+			}
+			got := spans(t, spansPath)
+			if len(got) != 2 {
+				t.Fatalf("span %v", got)
+			}
+			var want any
+			if c.resolved {
+				want = headSHA(t)
+			}
+			for i, verdict := range []string{"pass", "fail"} {
+				if got[i]["bot.execution_status"] != "failure" || got[i]["bot.uiqa.assertguard"] != "error" ||
+					got[i]["bot.uiqa.verdict"] != verdict || got[i]["bot.review_sha"] != want {
+					t.Errorf("span %v", got[i])
+				}
+			}
+		})
+	}
+	t.Run("no_results", func(t *testing.T) {
+		specRepo(t, "await expect(a).toBe(1);\n")
+		writeFile(t, "out/r1/results.json", "{")
+		code, _, stderr := exec(recordArgs("--base", "no-such-commit", "--head", "HEAD")...)
+		if code != exitUndecidable {
+			t.Fatalf("종료 코드 %d: %s", code, stderr)
+		}
+		got := spans(t, spansPath)
+		if len(got) != 1 || got[0]["bot.execution_status"] != "failure" || got[0]["bot.uiqa.assertguard"] != "error" ||
+			got[0]["bot.uiqa.reason"] != "no_results" {
+			t.Errorf("span %v", got)
+		}
+	})
+}
+
 func TestRecordCommandAssertguard(t *testing.T) {
 	for name, c := range map[string]struct{ head, want string }{
 		"pass":      {"await expect(a).toBe(1);\n", "pass"},
@@ -192,7 +267,7 @@ func TestRecordCommandAssertguard(t *testing.T) {
 			}
 			got := spans(t, spansPath)
 			if len(got) != 1 || got[0]["bot.uiqa.assertguard"] != c.want || got[0]["bot.pr_number"] != 3.0 ||
-				got[0]["bot.review_sha"] != "HEAD" || got[0]["bot.repository"] != "o/r" {
+				got[0]["bot.review_sha"] != headSHA(t) || got[0]["bot.repository"] != "o/r" {
 				t.Errorf("span %v", got)
 			}
 		})
@@ -212,13 +287,5 @@ func TestRecordCommandAssertguard(t *testing.T) {
 		if got := spans(t, spansPath); len(got) != 1 || got[0]["bot.uiqa.assertguard"] != "violation" {
 			t.Errorf("span %v", got)
 		}
-	})
-	t.Run("error", func(t *testing.T) {
-		specRepo(t, "await expect(a).toBe(1);\n")
-		code, _, stderr := exec(recordArgs("--base", "no-such-commit", "--head", "HEAD")...)
-		if code != exitUndecidable || !strings.Contains(stderr, "단언 검사를 하지 못함") {
-			t.Errorf("종료 코드 %d: %s", code, stderr)
-		}
-		noSpans(t)
 	})
 }

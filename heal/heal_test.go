@@ -127,6 +127,39 @@ func codes(p Proposal) []string {
 	return out
 }
 
+// 모든 테스트가 통과한 보고서가 있어도 playwright가 실패 종료하면 제안하지 않는다.
+func TestProposeRejectsExitCode(t *testing.T) {
+	for name, c := range map[string]struct {
+		exit   string
+		status Status
+		after  []string
+	}{
+		"zero":    {"0", Proposed, nil},
+		"nonzero": {"1", Rejected, []string{"exit_failed"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := newConfig(t)
+			fakeNpx(t, `mkdir -p ../out/$UIQA_RUN_ID/_raw
+echo '{"config":{"version":"1.66.1"},"suites":[{"specs":[{"title":"담기","file":"cart.spec.ts","tests":[{"annotations":[{"type":"tc","description":"demo-add"}],"expectedStatus":"passed","results":[{"status":"passed"}]}]}]}]}' > ../out/$UIQA_RUN_ID/_raw/report.json
+exit `+c.exit)
+			p, err := Propose(t.Context(), cfg, edit(specPath, fixedSpec), Playwright{Demo: "/demo"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var after []string
+			for _, problem := range p.After {
+				after = append(after, problem.Code)
+			}
+			if p.Status != c.status || !slices.Equal(after, c.after) || saved(t, cfg).Status != c.status {
+				t.Fatalf("proposal = %+v", p)
+			}
+			if c.status == Rejected {
+				assertNoPatch(t, cfg)
+			}
+		})
+	}
+}
+
 func TestProposeSelectorRepair(t *testing.T) {
 	cfg := newConfig(t)
 	tester := passing()

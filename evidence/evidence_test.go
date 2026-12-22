@@ -186,6 +186,47 @@ func TestCollectMissing(t *testing.T) {
 	}
 }
 
+// 내용이 없는 첨부는 증거가 아니다. 파일을 만들지 않고 missing에 적는다.
+func TestCollectEmptyAttachment(t *testing.T) {
+	cases := map[string]struct {
+		status, attachment, missing string
+		body                        []byte
+		file                        bool
+		want                        error
+	}{
+		"trace_no_path_no_body": {status: "passed", attachment: "trace", missing: "trace.zip", want: ErrIncomplete},
+		"video_no_path_no_body": {status: "passed", attachment: "video", missing: "video.webm", want: ErrIncomplete},
+		"video_empty_body":      {status: "passed", attachment: "video", missing: "video.webm", body: []byte{}, want: ErrIncomplete},
+		"trace_empty_file":      {status: "passed", attachment: "trace", missing: "trace.zip", file: true, want: ErrIncomplete},
+		"screen_no_path_no_body": {status: "passed", attachment: "screen:home", missing: "screens/home.png",
+			want: ErrIncomplete},
+		"failed_trace": {status: "failed", attachment: "trace", missing: "trace.zip"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.run.Results[0].ScreenStatus = c.status
+			empty := report.Attachment{Name: c.attachment, Body: c.body}
+			if c.file {
+				empty.Path = writeFile(t, filepath.Join(f.runDir, "_raw", "artifacts", "a", "empty"), "")
+			}
+			attachments := f.report.Tests[0].Attachments
+			attachments[slices.IndexFunc(attachments, func(a report.Attachment) bool { return a.Name == c.attachment })] = empty
+			manifests, err := f.collect()
+			if !errors.Is(err, c.want) {
+				t.Errorf("오류 %v, want %v", err, c.want)
+			}
+			if len(manifests) != 1 || len(manifests[0].Missing) != 1 || manifests[0].Missing[0].Name != c.missing ||
+				manifests[0].Missing[0].Reason != c.attachment+" 첨부가 비었음" || slices.Contains(names(manifests[0].Files), c.missing) {
+				t.Fatalf("manifest = %+v", manifests)
+			}
+			if _, err := os.Lstat(filepath.Join(f.runDir, "demo-open", c.missing)); !os.IsNotExist(err) {
+				t.Errorf("빈 파일이 남음: %v", err)
+			}
+		})
+	}
+}
+
 func TestCollectRejectsNonLoopback(t *testing.T) {
 	for _, server := range []string{
 		"", "http://localhost:20930", "http://10.0.0.1:20930", "http://127.0.0.1.example.com",

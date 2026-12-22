@@ -173,8 +173,9 @@ out/<실행 id>/<TC id>/
 
 - 같은 이름의 첨부가 여럿이면 `video.2.webm`, `screens/<이름>.2.png`
 - 첨부는 `_raw/artifacts/` 아래의 일반 파일만 복사. 파일 하나 100MiB, 실행 전체 1GiB까지
+- 내용이 0바이트인 첨부(`path`와 `body`가 모두 없는 첨부 포함)는 파일을 만들지 않고 `manifest.json`의 `missing`에 적음
 - 대상 주소의 호스트가 `127.0.0.1`이 아니면 만들지 않음. trace에 DOM, 요청, 응답이 들어가고 가림 기능이 없음
-- 종료 코드: 0, 2 인자 오류, 3 보고서나 판정 결과가 없거나 서로 맞지 않음, 대상이 `127.0.0.1`이 아님, 4 복사 실패, 상한 초과, 폴더가 이미 있음, 통과한 TC에 trace나 영상이 없음
+- 종료 코드: 0, 2 인자 오류, 3 보고서나 판정 결과가 없거나 서로 맞지 않음, 대상이 `127.0.0.1`이 아님, 4 복사 실패, 상한 초과, 폴더가 이미 있음, 통과한 TC에 trace나 영상이 없거나 첨부가 비었음
 - CI artifact `ui-qa-evidence-<실행 id>`: `out/<실행 id>/`에서 `_raw/artifacts/`를 뺀 것
 - 보관 기간 14일(`ci.yml`의 `EVIDENCE_RETENTION_DAYS`). 로컬 `out/`은 자동으로 지우지 않음
 - 공개 저장소의 artifact는 로그인한 사람이 받을 수 있음. 합성 데이터만 쓰는 데모라서 허용
@@ -193,18 +194,18 @@ go run ./cmd/uiqa record --run <실행 id> --trigger <human|schedule|interject|b
 | `bot.id`, `bot.data_scope` | `ui-qa`, `internal` |
 | `bot.version`, `bot.trigger` | `--bot-version`, `--trigger`. CI는 실행한 커밋, 이벤트 계정이 `Bot`이면 `bot` 아니면 `human` |
 | `bot.task_key` | `ui-qa/<TC id>` |
-| `bot.execution_status` | `pass`·`fail`은 `success`, `undecidable`·`needs_check`는 `undecidable`, Playwright `timedOut`은 `timeout` |
-| `bot.repository`, `bot.pr_number`, `bot.review_sha` | `--pr`가 있을 때. `review_sha`는 `--head` |
+| `bot.execution_status` | `pass`·`fail`은 `success`, `undecidable`·`needs_check`는 `undecidable`, Playwright `timedOut`은 `timeout`. 단언 검사를 하지 못한 실행은 모두 `failure` |
+| `bot.repository`, `bot.pr_number`, `bot.review_sha` | `--pr`가 있을 때. `review_sha`는 `--head`를 해석한 40자 커밋 SHA이고 해석하지 못하면 넣지 않음 |
 | `bot.expected_source`, `bot.rule_version` | 기대값이 있으면 `human`과 기대값 파일 digest |
 | `bot.output_ref` | `--output-base`가 URL이면 `<base>#<TC id>`, 폴더면 `<base>/<TC id>`, 없으면 넣지 않음 |
 | `bot.latency_ms` | 테스트 시간 |
 | `bot.uiqa.tc_id`, `bot.uiqa.attempt`, `bot.uiqa.verdict` | TC id, 재시도 번호, 화면 판정 |
 | `bot.uiqa.reason` | 첫 이유 코드. 통과면 없음 |
-| `bot.uiqa.assertguard` | `--base`·`--head`를 주면 `pass`나 `violation`, 없으면 `not_run` |
+| `bot.uiqa.assertguard` | `--base`·`--head`를 주면 `pass`나 `violation`, 검사하지 못하면 `error`, 없으면 `not_run` |
 
 - 로그 원문, 화면 문구, 오류 문구는 넣지 않음
 - 판정 결과가 없거나 읽지 못하거나 TC가 0개면 `ui-qa/run`, `failure`, `no_results` span 하나를 남기고 3
-- 종료 코드: 0 기록함(판정과 무관), 2 인자 오류, 3 판정 결과 없음 또는 단언 검사 실패(단언 검사 실패는 한 줄도 쓰지 않음), 4 `Validate` 실패(한 줄도 쓰지 않음)나 파일 쓰기 실패
+- 종료 코드: 0 기록함(판정과 무관), 2 인자 오류, 3 판정 결과 없음 또는 단언 검사를 하지 못함(둘 다 span을 남김), 4 `Validate` 실패(한 줄도 쓰지 않음)나 파일 쓰기 실패
 - CI artifact `ui-qa-spans-<실행 id>`. 보관 기간은 증거와 같음
 - `bot.uiqa.run_id`는 `--run`. 다시 실행한 TC는 원래 TC와 `bot.task_key`, `bot.uiqa.attempt`가 같아 이 값으로 구분함. 원인 후보는 확정 전의 값이라 span에 넣지 않음
 

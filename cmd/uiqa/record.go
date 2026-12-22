@@ -43,21 +43,22 @@ func recordCommand(ctx context.Context, args []string, stdout, stderr io.Writer)
 	}
 
 	run := runrecord.Run{
-		RunID: *runID, BotVersion: *botVersion, Trigger: *trigger, Repository: *repository, ReviewSHA: *head,
+		RunID: *runID, BotVersion: *botVersion, Trigger: *trigger, Repository: *repository,
 		PRNumber: *number, OutputBase: *outputBase, Assertguard: runrecord.AssertguardNotRun,
 	}
+	code := exitOK
 	if *base != "" {
-		result, err := assertguardResult(ctx, *base, *head)
+		// 검사를 못 해도 실행 기록은 남긴다.
+		sha, result, err := assertguardResult(ctx, *base, *head)
 		if err != nil {
 			// 오류 문구에도 PR의 파일 이름이 들어간다.
 			_, _ = fmt.Fprintf(stderr, "단언 검사를 하지 못함: %q\n", err.Error())
-			return exitUndecidable
+			result, code = runrecord.AssertguardError, exitUndecidable
 		}
-		run.Assertguard = result
+		run.ReviewSHA, run.Assertguard = sha, result
 	}
 
 	results, resultsErr := loadResults(*runID)
-	code := exitOK
 	if resultsErr == nil && len(results) == 0 {
 		resultsErr = fmt.Errorf("판정한 TC가 없음")
 	}
@@ -107,13 +108,17 @@ func loadResults(runID string) ([]judge.Result, error) {
 }
 
 // assertguardResult는 cmd/assertguard check와 같이 merge-base와 head를 비교한다.
-func assertguardResult(ctx context.Context, base, head string) (string, error) {
-	report, err := guard.CheckCommits(ctx, ".", base, head)
+// sha는 head의 커밋 해시다. head를 해석했으면 검사가 실패해도 돌려준다.
+func assertguardResult(ctx context.Context, base, head string) (sha, result string, err error) {
+	if sha, err = guard.ResolveCommit(ctx, ".", head); err != nil {
+		return "", "", err
+	}
+	report, err := guard.CheckCommits(ctx, ".", base, sha)
 	if err != nil {
-		return "", err
+		return sha, "", err
 	}
 	if len(report.Violations) > 0 {
-		return runrecord.AssertguardViolation, nil
+		return sha, runrecord.AssertguardViolation, nil
 	}
-	return runrecord.AssertguardPass, nil
+	return sha, runrecord.AssertguardPass, nil
 }
