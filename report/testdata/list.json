@@ -1,0 +1,272 @@
+{
+  "config": {
+    "argv": [
+      "node",
+      "/work/ui-qa/e2e/node_modules/.bin/playwright",
+      "test",
+      "--list",
+      "--reporter=json"
+    ],
+    "configFile": "/work/ui-qa/e2e/playwright.config.ts",
+    "rootDir": "/work/ui-qa/e2e/tests",
+    "failOnFlakyTests": true,
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {},
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/work/ui-qa/out/list1/_raw/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "/work/ui-qa/e2e/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/work/ui-qa/out/list1/_raw/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "chromium",
+        "testDir": "/work/ui-qa/e2e/tests",
+        "snapshotDir": "/work/ui-qa/e2e/tests",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:20930",
+          "trace": "on",
+          "video": "on",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium",
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "webServer": [],
+        "__projectId": "chromium"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.66.1",
+    "workers": 5,
+    "webServer": {
+      "command": "go run ../cmd/demo --addr 127.0.0.1:20930 --log ../out/list1/_raw/server.jsonl",
+      "url": "http://127.0.0.1:20930/healthz",
+      "reuseExistingServer": false,
+      "timeout": 120000
+    }
+  },
+  "suites": [
+    {
+      "title": "seed.spec.ts",
+      "file": "seed.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "데모 상점을 연다",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [
+                {
+                  "type": "tc",
+                  "description": "demo-open",
+                  "location": {
+                    "file": "/work/ui-qa/e2e/tests/seed.spec.ts",
+                    "line": 3,
+                    "column": 1
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "11ceb7af692008938f3b-2d6312eb1e6e1edbe834",
+          "file": "seed.spec.ts",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "sub/list.spec.ts",
+      "file": "sub/list.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "제목",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [
+                {
+                  "type": "tc",
+                  "description": "demo-a",
+                  "location": {
+                    "file": "/work/ui-qa/e2e/tests/sub/list.spec.ts",
+                    "line": 10,
+                    "column": 1
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "d7f05ee636bb2946ffd3-880b42a619155f61ee57",
+          "file": "sub/list.spec.ts",
+          "line": 10,
+          "column": 1
+        },
+        {
+          "title": "제목 @smoke",
+          "ok": true,
+          "tags": [
+            "smoke"
+          ],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [
+                {
+                  "type": "tc",
+                  "description": "demo-b",
+                  "location": {
+                    "file": "/work/ui-qa/e2e/tests/sub/list.spec.ts",
+                    "line": 11,
+                    "column": 1
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "d7f05ee636bb2946ffd3-c05759c3c67fa485ea1c",
+          "file": "sub/list.spec.ts",
+          "line": 11,
+          "column": 1
+        }
+      ],
+      "suites": [
+        {
+          "title": "주문 (a|b)",
+          "file": "sub/list.spec.ts",
+          "line": 3,
+          "column": 6,
+          "specs": [],
+          "suites": [
+            {
+              "title": "결제",
+              "file": "sub/list.spec.ts",
+              "line": 4,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "제목 [1]+",
+                  "ok": true,
+                  "tags": [
+                    "group",
+                    "smoke",
+                    "fast"
+                  ],
+                  "tests": [
+                    {
+                      "timeout": 30000,
+                      "annotations": [
+                        {
+                          "type": "tc",
+                          "description": "demo-order",
+                          "location": {
+                            "file": "/work/ui-qa/e2e/tests/sub/list.spec.ts",
+                            "line": 5,
+                            "column": 5
+                          }
+                        }
+                      ],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "d7f05ee636bb2946ffd3-1f01aa92143075403059",
+                  "file": "sub/list.spec.ts",
+                  "line": 5,
+                  "column": 5
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-22T17:19:58.867Z",
+    "duration": 68.00099999999998,
+    "expected": 0,
+    "skipped": 4,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

@@ -197,6 +197,22 @@ func TestRecordCommandAssertguard(t *testing.T) {
 			}
 		})
 	}
+	t.Run("case_approved", func(t *testing.T) {
+		specRepo(t, "await expect(a).toBe(1);\n")
+		writeFile(t, "tc/demo-order.yaml", "status: approved\n")
+		for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "tc"}} {
+			if out, err := osexec.Command("git", args...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v: %s", args, err, out)
+			}
+		}
+		code, _, stderr := exec(recordArgs("--base", "HEAD~1", "--head", "HEAD")...)
+		if code != exitOK {
+			t.Fatalf("종료 코드 %d: %s", code, stderr)
+		}
+		if got := spans(t, spansPath); len(got) != 1 || got[0]["bot.uiqa.assertguard"] != "violation" {
+			t.Errorf("span %v", got)
+		}
+	})
 	t.Run("error", func(t *testing.T) {
 		specRepo(t, "await expect(a).toBe(1);\n")
 		code, _, stderr := exec(recordArgs("--base", "no-such-commit", "--head", "HEAD")...)

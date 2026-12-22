@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 )
 
@@ -20,9 +21,10 @@ type Attachment struct {
 
 // Test는 테스트 하나의 결과다.
 type Test struct {
-	TC          string // tc 주석이 하나가 아니면 ""
-	Title, File string // File은 testDir 기준
-	Status      string // passed, failed, timedOut, skipped, interrupted
+	TC          string   // tc 주석이 하나가 아니면 ""
+	Title, File string   // File은 testDir 기준
+	Suites      []string // describe 제목. 바깥부터이고 파일 이름은 없다
+	Status      string   // passed, failed, timedOut, skipped, interrupted
 	Retry       int
 	StartedAt   time.Time
 	Duration    time.Duration
@@ -55,6 +57,7 @@ type jsonReport struct {
 }
 
 type jsonSuite struct {
+	Title  string      `json:"title"`
 	Specs  []jsonSpec  `json:"specs"`
 	Suites []jsonSuite `json:"suites"`
 }
@@ -98,16 +101,17 @@ func Load(path string) (Report, []Problem, error) {
 	for _, e := range raw.Errors {
 		r.Errors = append(r.Errors, e.Message)
 	}
+	// 최상위 suite는 파일이라 그 제목은 describe 제목이 아니다.
 	for _, s := range raw.Suites {
-		r.add(s)
+		r.add(s, nil)
 	}
 	return r, Check(r), nil
 }
 
-func (r *Report) add(suite jsonSuite) {
+func (r *Report) add(suite jsonSuite, describes []string) {
 	for _, spec := range suite.Specs {
 		for _, t := range spec.Tests {
-			test := Test{Title: spec.Title, File: spec.File}
+			test := Test{Title: spec.Title, File: spec.File, Suites: describes}
 			var ids []string
 			for _, a := range t.Annotations {
 				if a.Type == "tc" {
@@ -135,7 +139,8 @@ func (r *Report) add(suite jsonSuite) {
 		}
 	}
 	for _, s := range suite.Suites {
-		r.add(s)
+		// Clip으로 형제 suite가 같은 배열에 덧쓰지 않게 한다.
+		r.add(s, append(slices.Clip(describes), s.Title))
 	}
 }
 

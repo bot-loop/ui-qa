@@ -60,7 +60,7 @@ func check(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	report, err := inspect(ctx, ".", *base, *head)
+	report, err := guard.CheckCommits(ctx, ".", *base, *head)
 	if err != nil {
 		return inspectFailed(stderr, err)
 	}
@@ -90,7 +90,7 @@ func gate(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	report, err := inspect(ctx, ".", *base, *head)
+	report, err := guard.CheckCommits(ctx, ".", *base, *head)
 	if err != nil {
 		return inspectFailed(stderr, err)
 	}
@@ -143,23 +143,6 @@ func printViolations(stderr io.Writer, report guard.Report) {
 	for _, f := range report.Violations {
 		_, _ = fmt.Fprintf(stderr, "위반 %s %q:%d before=%q after=%q\n", f.Code, f.Path, f.Line, f.Before, f.After)
 	}
-}
-
-// inspect는 merge-base와 head의 파일 내용을 비교한다.
-func inspect(ctx context.Context, repoDir, base, head string) (guard.Report, error) {
-	from, err := guard.MergeBase(ctx, repoDir, base, head)
-	if err != nil {
-		return guard.Report{}, err
-	}
-	before, err := guard.LoadCommit(ctx, repoDir, from)
-	if err != nil {
-		return guard.Report{}, err
-	}
-	after, err := guard.LoadCommit(ctx, repoDir, head)
-	if err != nil {
-		return guard.Report{}, err
-	}
-	return guard.Check(ctx, before, after)
 }
 
 func writeJSON(stdout io.Writer, path string, report guard.Report) error {

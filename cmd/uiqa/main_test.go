@@ -23,6 +23,14 @@ func TestUsage(t *testing.T) {
 		{"agentdefs"},
 		{"heal", "--run", "a", "--base", "HEAD", "--policy", "p"},
 		{"heal", "--run", "A", "--base", "HEAD", "--policy", "p", "--launcher", "l"},
+		{"tc"},
+		{"tc", "format"},
+		{"tc", "lint", "extra"},
+		{"tc", "lint", "--tc", ""},
+		{"run"},
+		{"run", "--run", "../x"},
+		{"run", "--run", "a", "extra"},
+		{"run", "--run", "a", "--tc", ""},
 	} {
 		if code, _, _ := exec(args...); code != exitUsage {
 			t.Errorf("%q: 종료 코드 %d", args, code)

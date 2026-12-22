@@ -1,8 +1,11 @@
 package report
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -57,5 +60,26 @@ func TestLoadRejects(t *testing.T) {
 	}
 	if _, _, err := Load(filepath.Join(t.TempDir(), "none.json")); err == nil {
 		t.Error("없는 파일이 통과함")
+	}
+}
+
+// list.json은 1.66.1의 `playwright test --list --reporter=json` 출력이다.
+func TestLoadSuites(t *testing.T) {
+	r, _, err := Load("testdata/list.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, test := range r.Tests {
+		got[test.TC] = test.File + "|" + strings.Join(append(slices.Clone(test.Suites), test.Title), "|")
+	}
+	want := map[string]string{
+		"demo-open":  "seed.spec.ts|데모 상점을 연다",
+		"demo-a":     "sub/list.spec.ts|제목",
+		"demo-b":     "sub/list.spec.ts|제목 @smoke",
+		"demo-order": "sub/list.spec.ts|주문 (a|b)|결제|제목 [1]+",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("tests = %q, want %q", got, want)
 	}
 }
