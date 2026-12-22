@@ -1,0 +1,139 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/bot-loop/ui-qa/mutate"
+)
+
+const openPath = "e2e/expect/demo-open.yaml"
+
+// hashes는 dir 아래 파일마다의 sha256이다.
+func hashes(t *testing.T, dir string) map[string][sha256.Size]byte {
+	t.Helper()
+	out := map[string][sha256.Size]byte{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		out[path] = sha256.Sum256(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestMutateCommandKeepsExpectations(t *testing.T) {
+	judgeRun(t, openLine, spec{"demo-open", "passed"})
+	writeFile(t, openPath, openExpect)
+	before := hashes(t, "e2e")
+
+	code, stdout, stderr := exec("mutate", "--run", "r1", "--doc", "mutation.md")
+	if code != exitOK {
+		t.Fatalf("종료 코드 %d: %s", code, stderr)
+	}
+	if want := "뒤집은 것 4개, 살아남음 0개, 재지 않은 TC 0개\n"; stdout != want {
+		t.Errorf("stdout %q", stdout)
+	}
+	if !reflect.DeepEqual(hashes(t, "e2e"), before) {
+		t.Error("기대값 폴더가 바뀜")
+	}
+	var result mutate.Report
+	data, err := os.ReadFile("out/r1/mutation.json")
+	if err == nil {
+		err = json.Unmarshal(data, &result)
+	}
+	if err != nil || result.RunID != "r1" || len(result.Rows) != 4 {
+		t.Errorf("mutation.json: %v %s", err, data)
+	}
+	doc, err := os.ReadFile("mutation.md")
+	if err != nil || !strings.Contains(string(doc), "| demo-open | 4 | 4 | 0 | 0 |") {
+		t.Errorf("문서: %v %s", err, doc)
+	}
+}
+
+func TestMutateCommandSurvived(t *testing.T) {
+	// 같은 이벤트가 앞뒤에 있는 로그에서는 순서를 바꿔도 통과한다.
+	line := func(method, path, event string) string {
+		return `{"time":"2026-01-02T03:04:05Z","test_id":"r1.demo-open.0","method":"` + method + `","path":"` + path +
+			`","status":200,"event":"` + event + `"}` + "\n"
+	}
+	open, items := line("GET", "/", "page.viewed"), line("GET", "/api/items", "items.listed")
+	judgeRun(t, open+items+open, spec{"demo-open", "passed"})
+	writeFile(t, openPath, openExpect+"  - {method: GET, path: /api/items, status: 200, event: items.listed}\n")
+
+	code, stdout, stderr := exec("mutate", "--run", "r1")
+	if code != exitOK {
+		t.Fatalf("종료 코드 %d: %s", code, stderr)
+	}
+	for _, want := range []string{
+		"survived demo-open event_order events[0..1]\n",
+		"::warning::뒤집어도 통과: demo-open event_order events[0..1]\n",
+		"뒤집은 것 9개, 살아남음 1개, 재지 않은 TC 0개\n",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout에 %q가 없음: %s", want, stdout)
+		}
+	}
+}
+
+func TestMutateCommandExitCodes(t *testing.T) {
+	cases := []struct {
+		name  string
+		want  int
+		setup func(t *testing.T)
+		args  []string
+		keep  string // 덮지 않아야 하는 파일
+	}{
+		{"unmeasured", exitUndecidable, func(t *testing.T) {
+			judgeRun(t, openLine, spec{"demo-open", "passed"}, spec{"demo-other", "passed"})
+			writeFile(t, openPath, openExpect)
+		}, nil, ""},
+		{"nothing", exitUndecidable, func(t *testing.T) { judgeRun(t, openLine) }, nil, ""},
+		{"no_report", exitUndecidable, func(t *testing.T) { t.Chdir(t.TempDir()) }, nil, ""},
+		{"retried", exitUndecidable, func(t *testing.T) { chdir(t, "retried") }, nil, ""},
+		{"bad_log", exitUndecidable, func(t *testing.T) {
+			judgeRun(t, "{}\n", spec{"demo-open", "passed"})
+		}, nil, ""},
+		{"bad_tc", exitUndecidable, func(t *testing.T) { judgeRun(t, openLine, spec{"../x", "passed"}) }, nil, ""},
+		{"bad_expectation", exitUsage, func(t *testing.T) {
+			judgeRun(t, openLine, spec{"demo-open", "passed"})
+			writeFile(t, openPath, "version: 2\n")
+		}, nil, ""},
+		{"existing_result", exitStore, func(t *testing.T) {
+			judgeRun(t, openLine, spec{"demo-open", "passed"})
+			writeFile(t, openPath, openExpect)
+			writeFile(t, "out/r1/mutation.json", "앞 내용")
+		}, nil, "out/r1/mutation.json"},
+		{"existing_doc", exitStore, func(t *testing.T) {
+			judgeRun(t, openLine, spec{"demo-open", "passed"})
+			writeFile(t, openPath, openExpect)
+			writeFile(t, "mutation.md", "앞 내용")
+		}, []string{"--doc", "mutation.md"}, "mutation.md"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			c.setup(t)
+			code, stdout, stderr := exec(append([]string{"mutate", "--run", "r1"}, c.args...)...)
+			if code != c.want {
+				t.Errorf("종료 코드 %d, 기대 %d: %s%s", code, c.want, stdout, stderr)
+			}
+			if c.keep == "" {
+				return
+			}
+			if data, err := os.ReadFile(c.keep); err != nil || string(data) != "앞 내용" {
+				t.Errorf("%s를 덮어씀: %v %s", c.keep, err, data)
+			}
+		})
+	}
+}

@@ -1,0 +1,6 @@
+# 기대값 뒤집기를 재는 시험용 기대값. 실제 기대값은 사람이 e2e/expect/에 둔다.
+version: 1
+tc: mut-reject
+ordered: true
+events:
+  - {method: POST, path: /api/orders, status: 422, event: order.rejected}
