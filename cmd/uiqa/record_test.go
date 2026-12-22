@@ -71,7 +71,7 @@ func TestRecordCommand(t *testing.T) {
 	got := spans(t, spansPath)
 	if len(got) != 2 || got[0]["bot.task_key"] != "ui-qa/demo-open" || got[1]["bot.task_key"] != "ui-qa/demo-order" ||
 		got[0]["bot.execution_status"] != "undecidable" || got[1]["bot.execution_status"] != "success" ||
-		got[0]["bot.output_ref"] != "out/r1/demo-open" || got[0]["bot.uiqa.assertguard"] != "not_run" {
+		got[0]["bot.output_ref"] != "out/r1/demo-open" || got[0]["bot.uiqa.run_id"] != "r1" || got[1]["bot.uiqa.run_id"] != "r1" || got[0]["bot.uiqa.assertguard"] != "not_run" {
 		t.Errorf("span %v", got)
 	}
 }

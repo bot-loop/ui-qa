@@ -43,7 +43,7 @@ func recordCommand(ctx context.Context, args []string, stdout, stderr io.Writer)
 	}
 
 	run := runrecord.Run{
-		BotVersion: *botVersion, Trigger: *trigger, Repository: *repository, ReviewSHA: *head,
+		RunID: *runID, BotVersion: *botVersion, Trigger: *trigger, Repository: *repository, ReviewSHA: *head,
 		PRNumber: *number, OutputBase: *outputBase, Assertguard: runrecord.AssertguardNotRun,
 	}
 	if *base != "" {

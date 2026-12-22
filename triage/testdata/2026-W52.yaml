@@ -1,0 +1,5 @@
+version: 1
+week: 2026-W52
+confirmed:
+  - {run: 1234567890-1, tc: demo-order, cause: product, note: 주문 API가 500을 돌려줌}
+  - {run: 1234567890-2, tc: _run, cause: environment, note: 러너가 데모 서버를 띄우지 못함}

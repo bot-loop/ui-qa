@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -29,6 +31,8 @@ type Test struct {
 	StartedAt   time.Time
 	Duration    time.Duration
 	Attachments []Attachment
+	// Errors는 결과의 오류마다 색 코드를 지운 첫 줄이다. 메시지의 나머지에는 테스트 소스와 로컬 경로가 있다.
+	Errors []string
 }
 
 // Report는 보고서에서 판정에 쓰는 부분이다.
@@ -77,6 +81,9 @@ type jsonSpec struct {
 			StartTime   time.Time    `json:"startTime"`
 			Duration    float64      `json:"duration"` // 밀리초
 			Attachments []Attachment `json:"attachments"`
+			Errors      []struct {
+				Message string `json:"message"`
+			} `json:"errors"`
 		} `json:"results"`
 	} `json:"tests"`
 }
@@ -128,6 +135,9 @@ func (r *Report) add(suite jsonSuite, describes []string) {
 				test.StartedAt = last.StartTime
 				test.Duration = time.Duration(last.Duration * float64(time.Millisecond))
 				test.Attachments = last.Attachments
+				for _, e := range last.Errors {
+					test.Errors = append(test.Errors, firstLine(e.Message))
+				}
 			}
 			if t.ExpectedStatus != "passed" && test.Status != "skipped" {
 				r.found = append(r.found, Problem{codeExpectedFailure, test.TC, test.name() + ": expectedStatus=" + t.ExpectedStatus})
@@ -142,6 +152,13 @@ func (r *Report) add(suite jsonSuite, describes []string) {
 		// Clip으로 형제 suite가 같은 배열에 덧쓰지 않게 한다.
 		r.add(s, append(slices.Clip(describes), s.Title))
 	}
+}
+
+var colorCode = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+func firstLine(message string) string {
+	line, _, _ := strings.Cut(colorCode.ReplaceAllString(message, ""), "\n")
+	return line
 }
 
 func (t Test) name() string { return t.File + " " + t.Title }

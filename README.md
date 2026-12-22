@@ -39,7 +39,7 @@
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
 | `.github/CODEOWNERS` | 화면 테스트, TC, 실행 선택, 검사기, `.github/`의 소유자 | 있음 |
-| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft` 명령 | 있음 |
+| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft`, `rerun`, `triage` 명령 | 있음 |
 | `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
 | `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
 | `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
@@ -47,7 +47,7 @@
 | `judge/` | 서버 로그 대조와 화면 비교 판정. 예시 기대값은 `judge/testdata/` | 있음 |
 | `evidence/` | TC별 trace, 영상, 서버 로그, 판정 보관 | 있음 |
 | `runrecord/` | TC 실행을 `record.Span`으로 만들어 JSON Lines에 남김 | 있음 |
-| `triage/` | 실패 원인 분류와 집계 | 계획 |
+| `triage/` | 실패 원인 후보, 확정 파일 `triage/<주>.yaml`, 주간 분포 | 있음 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML). 형식과 승인 절차는 `tc/README.md` | 형식만 있음 |
 | `testcase/` | TC 파일 읽기, 검사, 쓰기 | 있음 |
 | `draft/` | 기획 문서에서 TC 초안 만들기. 프롬프트는 `draft/prompt.md` | 있음 |
@@ -199,6 +199,51 @@ go run ./cmd/uiqa record --run <실행 id> --trigger <human|schedule|interject|b
 - 판정 결과가 없거나 읽지 못하거나 TC가 0개면 `ui-qa/run`, `failure`, `no_results` span 하나를 남기고 3
 - 종료 코드: 0 기록함(판정과 무관), 2 인자 오류, 3 판정 결과 없음 또는 단언 검사 실패(단언 검사 실패는 한 줄도 쓰지 않음), 4 `Validate` 실패(한 줄도 쓰지 않음)나 파일 쓰기 실패
 - CI artifact `ui-qa-spans-<실행 id>`. 보관 기간은 증거와 같음
+- `bot.uiqa.run_id`는 `--run`. 다시 실행한 TC는 원래 TC와 `bot.task_key`, `bot.uiqa.attempt`가 같아 이 값으로 구분함. 원인 후보는 확정 전의 값이라 span에 넣지 않음
+
+## 실패 원인 분류
+
+저장소 루트에서 `judge` 뒤에 실행.
+
+```sh
+go run ./cmd/uiqa rerun --run <실행 id> [--expect e2e/expect]   # out/<실행 id>-r1/
+go run ./cmd/uiqa triage classify --run <실행 id>               # out/<실행 id>/triage.json
+go run ./cmd/uiqa triage lint [--dir triage]
+go run ./cmd/uiqa triage report --week 2026-W52 --runs <폴더> [--dir triage]
+```
+
+- `rerun`은 `fail`과 `undecidable`인 TC를 한 번 더 실행하고 판정함. 건너뛴 TC는 뺌. 원래 판정은 그대로이고 CI도 실패로 끝남. 전체 상한 5분
+- `classify`는 아래 표를 위에서부터 보고 처음 맞는 줄을 후보로 정함. 맞은 규칙은 모두 `rules`에 남김. 오류는 첫 줄만 보고 `triage.json`에 문구를 넣지 않음
+
+| 규칙 | 조건 | 후보 |
+|---|---|---|
+| `not_reproduced` | 다시 실행한 판정이 `pass`나 `needs_check` | `flaky` |
+| `connection` | 연결 거부, 이름 해석 실패 같은 네트워크 오류 코드 | `environment` |
+| `navigation_timeout` | `page.goto`·`reload`·`goBack`·`goForward`, `apiRequestContext.*`의 시간 초과 | `environment` |
+| `log_unreadable` | 서버 로그를 읽지 못함 | `environment` |
+| `skipped` | 테스트를 건너뜀 | `automation` |
+| `action_timeout` | `locator.*`의 시간 초과이고 이유가 `missing`, `screen_failed`뿐 | `automation` |
+| `server_log` | `missing`, `mismatch`, `out_of_order`, `unexpected_write` | `product` |
+| | 그 밖 | `unclassified` |
+
+### 확정 절차
+
+1. 그 주의 CI artifact `ui-qa-evidence-<실행 id>`를 `gh run download <run> -D <폴더>/<run>`으로 받음
+2. `triage report`의 「확정할 실패」를 보고 증거를 확인
+3. 사람이 `triage/<주>.yaml`에 원인을 적어 PR로 올림. 확정한 사람은 커밋 기록으로 봄
+
+```yaml
+version: 1
+week: 2026-W52
+confirmed:
+  - {run: 1234567890-1, tc: demo-order, cause: product, note: 주문 API가 500을 돌려줌}
+```
+
+- `cause`는 `product`, `automation`, `environment`, `flaky`. `note`는 필수, 한 줄 1~200자
+- `run`은 원래 실행 id(`-r1`은 거부), 결과를 남기지 못한 실행의 `tc`는 `_run`
+- 주는 UTC 기준 ISO 8601 주이고 `selection.json`의 `started_at`으로 정함. 한국 시각으로는 월요일 09:00에 시작
+- 보고는 확정 수와 미확정 후보 수를 다른 칸에 적고 더하지 않음. seed 실행과 다시 실행은 세지 않음
+- 종료 코드: 0, 1 `lint`가 오류를 찾음, 2 인자·주·확정 파일 오류나 없는 실패의 확정, 3 판정 결과·보고서·실행 폴더를 읽지 못함이나 그 주의 실행 0개, 4 `triage.json`이나 `selection.json`이 이미 있음
 
 ## 단언 보호 검사
 
@@ -312,3 +357,5 @@ go test -race ./...
 - 못 한 것(TC 초안): 실제 모델 호출. 초안의 품질과 비용, 문서와 앱의 차이를 모델이 찾는 비율, 지시문이 형식을 지키게 하는지. 문서에 없는 `section`은 초안 생성에서 거르지 않고 `tc lint`의 `section_missing`으로 드러남
 - 확인한 것(TC 선택): 가짜 `npx`와 fixture로 검사·선택·종료 코드(`go test -race ./...`, macOS arm64), 승인된 TC가 0개인 저장소에서 `uiqa run --seed-when-empty`가 실제 Playwright로 seed만 실행, 저장소 밖 사본에서 describe·태그·정규식 문자가 든 제목의 승인 TC를 실제로 골라 실행
 - 못 한 것(TC 선택): 승인된 TC의 CI 실행(#14 뒤). 「단언 보호」 워크플로(#4)가 없어 `case_approved`는 PR에서 자동으로 돌지 않음
+- 확인한 것(실패 분류): `report/testdata/errors.json`(실제 Playwright 1.66.1 실패 보고서)의 후보, fixture로 확정 파일 검사와 주간 분포(`go test -race ./...`, macOS arm64). 저장소 밖 사본에서 seed 제목 단언을 틀리게 바꿔 `run`, `judge`, `rerun`, `triage classify`를 돌리면 `demo-open`이 `unclassified`, 다시 실행은 `fail`
+- 못 한 것(실패 분류): 후보가 맞는 비율(확정이 쌓여야 비교 가능), ubuntu 러너의 오류 문구, 실패가 있는 CI 실행의 다시 실행과 두 번째 `record`, `gh run download`가 만드는 폴더 모양

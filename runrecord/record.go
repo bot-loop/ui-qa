@@ -19,6 +19,7 @@ const botID = "ui-qa"
 
 // 화면 QA 전용 속성. record.Span.Validate는 이 이름을 모른다.
 const (
+	attrRunID       = "bot.uiqa.run_id"
 	attrTC          = "bot.uiqa.tc_id"
 	attrAttempt     = "bot.uiqa.attempt"
 	attrVerdict     = "bot.uiqa.verdict"
@@ -40,6 +41,7 @@ var (
 
 // Run은 TC 실행 하나의 사실이다. Result가 빈 값이면 판정 결과 없이 끝난 실행이다.
 type Run struct {
+	RunID                                      string // 다시 실행은 원래 실행과 task_key, attempt가 같아 이 값으로 구분한다
 	BotVersion, Trigger, Repository, ReviewSHA string
 	PRNumber                                   int
 	Assertguard                                string // pass, violation, not_run
@@ -56,6 +58,7 @@ func Span(r Run) (record.Span, error) {
 		record.Trigger:    r.Trigger,
 		record.DataScope:  "internal",
 		attrAssertguard:   r.Assertguard,
+		attrRunID:         r.RunID,
 	}
 	// 저장소와 커밋은 PR 실행에만 넣는다.
 	if r.PRNumber != 0 {
@@ -68,6 +71,9 @@ func Span(r Run) (record.Span, error) {
 		}
 	}
 	var errs []error
+	if r.RunID == "" {
+		errs = append(errs, fmt.Errorf("%s가 비었음", attrRunID))
+	}
 	if !slices.Contains(assertguard, r.Assertguard) {
 		errs = append(errs, fmt.Errorf("%s 값이 허용 목록 밖: %q", attrAssertguard, r.Assertguard))
 	}
