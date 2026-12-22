@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -175,5 +176,22 @@ func TestE2EJobHasNoSecrets(t *testing.T) {
 		if strings.Contains(line, "uses:") && !pinned.MatchString(line) {
 			t.Errorf("SHA로 고정하지 않은 액션: %s", strings.TrimSpace(line))
 		}
+	}
+}
+
+// 증거에는 화면과 요청 원문이 들어가므로 모든 artifact에 30일 이하의 보관 기간을 둔다.
+func TestEvidenceRetention(t *testing.T) {
+	_, job := e2eJob(t)
+	found := regexp.MustCompile(`(?m)^      EVIDENCE_RETENTION_DAYS: (\d+)$`).FindAllStringSubmatch(job, -1)
+	if len(found) != 1 {
+		t.Fatalf("EVIDENCE_RETENTION_DAYS는 e2e job의 env에 한 번 정함, %d개", len(found))
+	}
+	if days, err := strconv.Atoi(found[0][1]); err != nil || days < 1 || days > 30 {
+		t.Errorf("보관 기간 %s일은 1~30 밖", found[0][1])
+	}
+	uploads := strings.Count(job, "uses: actions/upload-artifact@")
+	limited := strings.Count(job, "\n          retention-days: ${{ env.EVIDENCE_RETENTION_DAYS }}\n")
+	if uploads == 0 || uploads != limited || strings.Count(job, "retention-days:") != limited {
+		t.Errorf("artifact 업로드 %d개 가운데 보관 기간을 정한 것 %d개", uploads, limited)
 	}
 }

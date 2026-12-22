@@ -38,12 +38,13 @@
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
 | `.github/CODEOWNERS` | 화면 테스트, 검사기, `.github/`의 소유자 | 있음 |
-| `cmd/uiqa/` | `report-check`, `judge`, `agentdefs`, `heal` 명령 | 있음 |
+| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `agentdefs`, `heal` 명령 | 있음 |
 | `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
 | `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
 | `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
 | `e2e/.claude/agents/`, `e2e/.mcp.json`, `e2e/specs/` | Playwright Test Agents 정의 | 있음 |
 | `judge/` | 서버 로그 대조와 화면 비교 판정. 예시 기대값은 `judge/testdata/` | 있음 |
+| `evidence/` | TC별 trace, 영상, 서버 로그, 판정 보관 | 있음 |
 | `triage/` | 실패 원인 분류와 집계 | 계획 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML) | 계획 |
 | `e2e/` | Playwright 프로젝트(TypeScript). seed 테스트 `tests/seed.spec.ts` | 있음 |
@@ -117,6 +118,30 @@ screens:
 - 화면은 `testInfo.attach('screen:<name>', ...)`의 PNG와 `<기대값 폴더>/screens/<TC id>/<name>.png`를 비교. 색 허용값 없음
 - `pass`, `fail`, `undecidable`(로그나 첨부로 정할 수 없음), `needs_check`(기대값이나 기준 화면이 없음, 허용 비율 안의 차이). `needs_check`는 `::warning::`을 내고 통과 수에 넣지 않음
 - 종료 코드: 0 통과(`needs_check` 포함), 1 실패, 2 인자나 기대값·기준 화면 오류, 3 판정 불가(TC 0개, 판정할 수 없는 보고서 포함), 4 저장 실패
+
+## TC별 증거
+
+```sh
+go run ./cmd/uiqa evidence --run <실행 id>   # judge 뒤에 실행
+```
+
+```text
+out/<실행 id>/<TC id>/
+  trace.zip          통과한 TC는 필수
+  video.webm         통과한 TC는 필수. 화면을 열기 전에 실패하면 없음
+  server-log.jsonl   이 TC의 로그 원문. 줄이 없으면 빈 파일
+  verdict.json       판정과 근거
+  screens/<이름>.png  screen: 첨부가 있을 때
+  manifest.json      파일 이름, 크기, sha256, 없는 파일과 이유
+```
+
+- 같은 이름의 첨부가 여럿이면 `video.2.webm`, `screens/<이름>.2.png`
+- 첨부는 `_raw/artifacts/` 아래의 일반 파일만 복사. 파일 하나 100MiB, 실행 전체 1GiB까지
+- 대상 주소의 호스트가 `127.0.0.1`이 아니면 만들지 않음. trace에 DOM, 요청, 응답이 들어가고 가림 기능이 없음
+- 종료 코드: 0, 2 인자 오류, 3 보고서나 판정 결과가 없거나 서로 맞지 않음, 대상이 `127.0.0.1`이 아님, 4 복사 실패, 상한 초과, 폴더가 이미 있음, 통과한 TC에 trace나 영상이 없음
+- CI artifact `ui-qa-evidence-<실행 id>`: `out/<실행 id>/`에서 `_raw/artifacts/`를 뺀 것
+- 보관 기간 14일(`ci.yml`의 `EVIDENCE_RETENTION_DAYS`). 로컬 `out/`은 자동으로 지우지 않음
+- 공개 저장소의 artifact는 로그인한 사람이 받을 수 있음. 합성 데이터만 쓰는 데모라서 허용
 
 ## 단언 보호 검사
 
@@ -218,4 +243,6 @@ go test -race ./...
 - 확인한 것(화면 테스트): macOS arm64(Node 24.21.0)에서 seed 테스트 통과, `x-test-id`가 화면 이동, 페이지 안 `fetch`, `request` fixture 요청의 서버 로그에 남음
 - 확인한 것(서버 로그 판정): 로그·기대값·화면 fixture와 데모 처리기가 쓴 로그의 판정(`go test -race ./...`, macOS arm64), seed 실행의 `demo-open`이 `needs_check`(`no_expectation`). 저장소 밖 사본에서 실제 Playwright 화면 첨부가 `no_baseline`, 같은 실행 방식의 두 번째 화면이 `pass`
 - 못 한 것(서버 로그 판정): 실제 서비스에서 로그가 늦게 도착하는 경우, ubuntu 러너에서 같은 화면을 두 번 찍을 때의 픽셀 차이, 사람이 정한 기대값과 기준 화면(#14)
+- 확인한 것(증거 보관): fixture 테스트(`go test -race ./...`, macOS arm64), seed 실행의 `demo-open/` 폴더 생성
+- 못 한 것(증거 보관): 14일 뒤 artifact의 실제 삭제(설정값만 확인)
 - 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함
