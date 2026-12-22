@@ -101,7 +101,11 @@ func TestMutateCommandExitCodes(t *testing.T) {
 		}, nil, ""},
 		{"nothing", exitUndecidable, func(t *testing.T) { judgeRun(t, openLine) }, nil, ""},
 		{"no_report", exitUndecidable, func(t *testing.T) { t.Chdir(t.TempDir()) }, nil, ""},
-		{"retried", exitUndecidable, func(t *testing.T) { chdir(t, "retried") }, nil, ""},
+		// judge가 막는 보고서는 재지 않는다. 막지 않으면 두 결과가 모두 통과해 0이 된다.
+		{"duplicate_tc", exitUndecidable, func(t *testing.T) {
+			judgeRun(t, openLine, spec{"demo-open", "passed"}, spec{"demo-open", "passed"})
+			writeFile(t, openPath, openExpect)
+		}, nil, ""},
 		{"bad_log", exitUndecidable, func(t *testing.T) {
 			judgeRun(t, "{}\n", spec{"demo-open", "passed"})
 		}, nil, ""},

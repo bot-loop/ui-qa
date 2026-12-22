@@ -39,7 +39,7 @@
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
 | `.github/CODEOWNERS` | 화면 테스트, TC, 실행 선택, 검사기, `.github/`의 소유자 | 있음 |
-| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft`, `rerun`, `triage` 명령 | 있음 |
+| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft`, `rerun`, `triage`, `mutate` 명령 | 있음 |
 | `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
 | `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
 | `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
@@ -48,6 +48,7 @@
 | `evidence/` | TC별 trace, 영상, 서버 로그, 판정 보관 | 있음 |
 | `runrecord/` | TC 실행을 `record.Span`으로 만들어 JSON Lines에 남김 | 있음 |
 | `triage/` | 실패 원인 후보, 확정 파일 `triage/<주>.yaml`, 주간 분포 | 있음 |
+| `mutate/` | 기대값을 뒤집어 다시 판정. 시험 묶음은 `mutate/testdata/demo/` | 있음 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML). 형식과 승인 절차는 `tc/README.md` | 형식만 있음 |
 | `testcase/` | TC 파일 읽기, 검사, 쓰기 | 있음 |
 | `draft/` | 기획 문서에서 TC 초안 만들기. 프롬프트는 `draft/prompt.md` | 있음 |
@@ -245,6 +246,22 @@ confirmed:
 - 보고는 확정 수와 미확정 후보 수를 다른 칸에 적고 더하지 않음. seed 실행과 다시 실행은 세지 않음
 - 종료 코드: 0, 1 `lint`가 오류를 찾음, 2 인자·주·확정 파일 오류나 없는 실패의 확정, 3 판정 결과·보고서·실행 폴더를 읽지 못함이나 그 주의 실행 0개, 4 `triage.json`이나 `selection.json`이 이미 있음
 
+## 기대값 뒤집기
+
+저장소 루트에서 끝난 실행을 대상으로 함. 브라우저를 다시 띄우지 않고 같은 보고서와 서버 로그로 다시 판정
+
+```sh
+go run ./cmd/uiqa mutate --run <실행 id> [--expect e2e/expect] [--doc <Markdown 파일>]
+```
+
+- 원래 기대값으로 `pass`인 TC만 잼. 나머지는 「재지 않은 TC」
+- 값 하나씩 뒤집음: 이벤트의 메서드·경로·상태·이름, `ordered: true`의 이웃한 두 이벤트 순서, 기준 화면의 색 반전과 단색 채우기
+- `detected`(판정 `fail`), `survived`(`pass`나 `needs_check`, 약한 기대값), `undecidable`
+- 결과는 `out/<실행 id>/mutation.json`. 뒤집은 값은 메모리에만 있고 기대값 파일은 고치지 않음
+- 살아남은 것은 `::warning::`으로 보고만 함. 고치는 일은 사람이 함
+- 종료 코드: 0, 2 인자나 기대값 오류, 3 보고서·로그를 읽지 못함, 재지 못한 TC가 있음, 뒤집은 것이 0개, 4 `mutation.json`이나 `--doc` 파일이 이미 있음, 쓰기 실패
+- 시험 묶음의 측정 결과는 `docs/measurements/mutation.md`
+
 ## 단언 보호 검사
 
 ```sh
@@ -359,3 +376,5 @@ go test -race ./...
 - 못 한 것(TC 선택): 승인된 TC의 CI 실행(#14 뒤). 「단언 보호」 워크플로(#4)가 없어 `case_approved`는 PR에서 자동으로 돌지 않음
 - 확인한 것(실패 분류): `report/testdata/errors.json`(실제 Playwright 1.66.1 실패 보고서)의 후보, fixture로 확정 파일 검사와 주간 분포(`go test -race ./...`, macOS arm64). 저장소 밖 사본에서 seed 제목 단언을 틀리게 바꿔 `run`, `judge`, `rerun`, `triage classify`를 돌리면 `demo-open`이 `unclassified`, 다시 실행은 `fail`
 - 못 한 것(실패 분류): 후보가 맞는 비율(확정이 쌓여야 비교 가능), ubuntu 러너의 오류 문구, 실패가 있는 CI 실행의 다시 실행과 두 번째 `record`, `gh run download`가 만드는 폴더 모양
+- 확인한 것(기대값 뒤집기): fixture 테스트(`go test -race ./...`, macOS arm64), 시험 묶음의 실제 Playwright 실행에서 28개를 뒤집어 27개를 잡음(`docs/measurements/mutation.md`)
+- 못 한 것(기대값 뒤집기): 승인된 TC의 결과(#14 뒤). spec 안의 `expect`가 약한지와 기대값에 적지 않은 이벤트는 이 측정으로 찾지 못함
