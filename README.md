@@ -39,7 +39,7 @@
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
 | `.github/CODEOWNERS` | 화면 테스트, TC, 실행 선택, 검사기, `.github/`의 소유자 | 있음 |
-| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft`, `rerun`, `triage`, `mutate`, `weekly` 명령 | 있음 |
+| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft`, `rerun`, `triage`, `mutate`, `weekly`, `issue-draft` 명령 | 있음 |
 | `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
 | `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
 | `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
@@ -49,6 +49,7 @@
 | `runrecord/` | TC 실행을 `record.Span`으로 만들어 JSON Lines에 남김 | 있음 |
 | `triage/` | 실패 원인 후보, 확정 파일 `triage/<주>.yaml`, 주간 분포 | 있음 |
 | `weekly/` | 저장된 한 주의 실행 결과로 주간 보고 만들기. 합성 고정 자료는 `weekly/testdata/` | 있음 |
+| `issuedraft/` | 실패한 TC 하나의 `create_issue` 초안. ontology 정의의 사본과 합성 고정 자료는 `issuedraft/testdata/` | 있음 |
 | `docs/reports/` | 실제 실행의 주간 보고와 만드는 절차 | 절차만 있음 |
 | `mutate/` | 기대값을 뒤집어 다시 판정. 시험 묶음은 `mutate/testdata/demo/` | 있음 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML). 형식과 승인 절차는 `tc/README.md` | 형식만 있음 |
@@ -270,6 +271,28 @@ go run ./cmd/uiqa weekly --week 2026-W52 --runs <폴더> [--tc tc] [--triage tri
 - 단언 보호 결과는 PR의 CI 실행이 `out/<실행 id>/assertguard.json`에 남김. 위반은 그 단계를 실패로 만들지 않음. push 실행은 「검사하지 않은 실행」
 - 종료 코드: 0, 2 인자·주·확정 파일·TC 파일 오류나 끝나지 않은 주, 3 그 주의 실행 0개나 실행 자료를 읽지 못함, 4 파일 쓰기 실패나 이미 있음
 
+## 이슈 초안
+
+저장소 루트에서 `judge`, `evidence` 뒤에 실행. 게시하지 않고 토큰을 읽지 않음
+
+```sh
+gh run download <run> -n ui-qa-evidence-<실행 id> -D out/<실행 id>   # CI 실행의 초안을 만들 때
+go run ./cmd/uiqa issue-draft --run <실행 id> --tc <TC id> --container <소유자/저장소> --evidence-url <artifact URL> \
+  [--trace-url <URL>] [--evidence-ref <객체 ID>] [--situation <파일>]
+```
+
+- 대상은 `mode`가 `approved`인 실행에서 판정이 `fail`인 TC
+- 결과는 `out/<실행 id>/_issue/<TC id>/`의 `issue.json`, `body.md`. 사람은 상황 설명(`--situation`, 8KiB까지)만 씀
+- `--evidence-url`은 `https://github.com/<소유자>/<저장소>/actions/runs/<숫자>/artifacts/<숫자>`, `--trace-url`은 IP 주소와 `localhost`가 아닌 `https` 주소. 둘 다 사용자 정보, 질의 문자열, `#` 없음
+- 제목, 본문, 링크에 로컬 경로, 토큰 모양, 이메일 주소가 있으면 파일을 만들지 않고 규칙 이름만 출력함
+- `--evidence-ref`나 상황 글이 없으면 `issue.json`의 `missing`에 남고, 남은 것이 있는 초안은 `issuedraft.Submit`이 게시를 거부함
+- 종료 코드: 0 초안을 만듦, 2 인자·링크 오류, 대상이 아닌 TC, TC 파일 변경, 3 실행 자료 없음이나 넣을 수 없는 값, 4 폴더가 이미 있음, 쓰기 실패, 본문 65536바이트 초과
+
+### 추가 질문 수 기록
+
+- 세는 값: 이슈마다 재현 환경이나 증거를 다시 물은 댓글 수
+- 초안을 쓰기 전과 쓴 뒤의 이슈 번호와 수를 사람이 `docs/measurements/issue-questions.md`에 적음
+
 ## 기대값 뒤집기
 
 저장소 루트에서 끝난 실행을 대상으로 함. 브라우저를 다시 띄우지 않고 같은 보고서와 서버 로그로 다시 판정
@@ -405,3 +428,5 @@ go test -race ./...
 - 못 한 것(기대값 뒤집기): 승인된 TC의 결과(#14 뒤). spec 안의 `expect`가 약한지와 기대값에 적지 않은 이벤트는 이 측정으로 찾지 못함
 - 확인한 것(주간 보고): 합성 고정 자료의 집계와 보고, 명령의 종료 코드(`go test -race ./...`, macOS arm64)
 - 못 한 것(주간 보고): 실제 1주 보고(`selection.json`을 남기는 실행이 한 주 쌓이고 사람이 원인을 확정해야 함), `gh run download`가 만드는 폴더 모양. 「사람이 찾은 사용성 문제 수」는 이 저장소에 자료가 없어 넣지 않음
+- 확인한 것(이슈 초안): 합성 고정 자료의 초안과 종료 코드, 파라미터와 `create_issue` 정의 사본의 대조(`go test -race ./...`, macOS arm64)
+- 못 한 것(이슈 초안): 실제 게시와 readback(bot-guard#7), 도입 전후 추가 질문 수, `gh run download`로 받은 실제 CI 실행의 초안, `Scan`에 없는 모양의 비밀값

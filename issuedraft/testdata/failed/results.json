@@ -1,0 +1,22 @@
+{
+  "run_id": "1234567890-1",
+  "results": [
+    {
+      "tc": "demo-order",
+      "title": "주문",
+      "attempt": 0,
+      "screen_status": "failed",
+      "verdict": "fail",
+      "reasons": [
+        {"code": "mismatch", "detail": "POST /api/orders: 상태 500, 기대 201", "line": 2},
+        {"code": "screen_failed", "detail": "Playwright 결과 failed"}
+      ],
+      "log_lines": [
+        "{\"time\":\"2026-12-23T01:00:01Z\",\"test_id\":\"1234567890-1.demo-order.0\",\"method\":\"POST\",\"path\":\"/api/cart\",\"status\":201,\"event\":\"cart.item_added\"}",
+        "{\"time\":\"2026-12-23T01:00:02Z\",\"test_id\":\"1234567890-1.demo-order.0\",\"method\":\"POST\",\"path\":\"/api/orders\",\"status\":500,\"event\":\"server.error\"}"
+      ],
+      "started_at": "2026-12-23T01:00:00Z",
+      "duration_ms": 1200
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "action": "create_issue",
+  "action_version": "6aa4853a8d67f1db",
+  "params": {
+    "tracker": "github",
+    "container": "example-org/shop",
+    "title": "[화면 QA] 장바구니에 담은 상품을 주문함(demo-order) 실패 조사",
+    "body": "body.md",
+    "dedupe_key": "ui-qa:demo-order:mismatch",
+    "evidence": "endpoint:shop/post-api-orders"
+  },
+  "attachments": [
+    {
+      "name": "body.md",
+      "sha256": "3c58676481e59445d3ca01bee70847d5f0b967eb57ff9887e8c405efdccbc7bc",
+      "size": 1440
+    }
+  ],
+  "missing": []
+}

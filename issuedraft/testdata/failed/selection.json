@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "run_id": "1234567890-1",
+  "mode": "approved",
+  "started_at": "2026-12-23T01:00:00Z",
+  "environment": {"commit": "0123456789abcdef0123456789abcdef01234567", "dirty": false, "os": "linux/amd64", "node": "v24.21.0"},
+  "tcs": [{"id": "demo-order", "case_digest": "592c71fdf7bfd180", "file": "order.spec.ts", "title": "주문"}],
+  "excluded": []
+}
