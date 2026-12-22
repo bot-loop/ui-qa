@@ -34,16 +34,16 @@
 |---|---|---|
 | `.github/workflows/ci.yml` | 이 저장소 CI. Go 검사(`check`)와 화면 테스트(`e2e`) | 있음 |
 | `cmd/demo/` | 데모 서버 실행. `--addr 127.0.0.1:<포트> --log <파일>` | 있음 |
-| `serverlog/` | 서버 로그 한 줄의 형식 | 있음 |
+| `serverlog/` | 서버 로그 한 줄의 형식과 읽기 | 있음 |
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
 | `.github/CODEOWNERS` | 화면 테스트, 검사기, `.github/`의 소유자 | 있음 |
-| `cmd/uiqa/` | `report-check`, `agentdefs`, `heal` 명령 | 있음 |
+| `cmd/uiqa/` | `report-check`, `judge`, `agentdefs`, `heal` 명령 | 있음 |
 | `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
 | `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
 | `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
 | `e2e/.claude/agents/`, `e2e/.mcp.json`, `e2e/specs/` | Playwright Test Agents 정의 | 있음 |
-| `judge/` | 서버 로그 대조 판정 | 계획 |
+| `judge/` | 서버 로그 대조와 화면 비교 판정. 예시 기대값은 `judge/testdata/` | 있음 |
 | `triage/` | 실패 원인 분류와 집계 | 계획 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML) | 계획 |
 | `e2e/` | Playwright 프로젝트(TypeScript). seed 테스트 `tests/seed.spec.ts` | 있음 |
@@ -83,6 +83,40 @@ npx playwright test
 - 테스트는 `./fixtures`에서 `test`와 `expect`를 가져오고 `tc` 주석 하나를 붙임. 요청마다 `x-test-id: <실행 id>.<TC id>.<재시도 번호>`
 - 같은 실행 id를 다시 쓰면 실행이 실패함. 이때 앞 실행의 `_raw/artifacts/`와 `report.json`은 Playwright가 지우거나 덮어씀
 - trace 보기: `npx playwright show-trace ../out/<실행 id>/_raw/artifacts/<폴더>/trace.zip`
+
+## 서버 로그 판정
+
+```sh
+go run ./cmd/uiqa judge --run <실행 id> [--expect e2e/expect] [--summary <파일>]
+```
+
+- 입력은 `out/<실행 id>/_raw/`의 `report.json`, `server.jsonl`과 기대값 폴더. 결과는 `out/<실행 id>/results.json`(이미 있으면 덮지 않고 4)
+- 기대값은 `<TC id>.yaml`. 사람만 `e2e/expect/`에 추가·수정
+
+```yaml
+version: 1
+tc: demo-order
+ordered: true
+events:
+  - {method: POST, path: /api/cart, status: 201, event: cart.item_added}
+  - {method: POST, path: /api/orders, status: 201, event: order.submitted}
+screens:
+  - {name: order-done, max_diff_ratio: 0.01}
+```
+
+| 필드 | 규칙 |
+|---|---|
+| `version` | 1 |
+| `tc` | 파일 이름과 같음. `^[a-z0-9][a-z0-9-]{1,62}$` |
+| `ordered` | 필수. `true`면 로그 줄의 순서도 비교 |
+| `events` | 1개 이상. `method`는 대문자, `path`는 `/`로 시작하고 `?` 없음, `status`는 100~599, `event`는 `^[a-z_]+\.[a-z_]+$` |
+| `screens` | 선택. `name`은 TC id 형식이고 겹치지 않음, `max_diff_ratio`는 0 이상 1 미만 |
+
+- 모르는 필드, 빠진 필드, 중복 키, 두 번째 문서는 오류
+- 기대값에 없는 요청 가운데 `GET`, `HEAD`, `OPTIONS`가 아닌 것은 `unexpected_write`로 실패
+- 화면은 `testInfo.attach('screen:<name>', ...)`의 PNG와 `<기대값 폴더>/screens/<TC id>/<name>.png`를 비교. 색 허용값 없음
+- `pass`, `fail`, `undecidable`(로그나 첨부로 정할 수 없음), `needs_check`(기대값이나 기준 화면이 없음, 허용 비율 안의 차이). `needs_check`는 `::warning::`을 내고 통과 수에 넣지 않음
+- 종료 코드: 0 통과(`needs_check` 포함), 1 실패, 2 인자나 기대값·기준 화면 오류, 3 판정 불가(TC 0개, 판정할 수 없는 보고서 포함), 4 저장 실패
 
 ## 단언 보호 검사
 
@@ -182,4 +216,6 @@ go test -race ./...
 - 못 한 것(승인 확인): 실제 PR에서의 `gate` 실행, `contents: read` 토큰으로 PR·라벨 이벤트·저장소 활동 읽기, 필수 검사와 Code Owners 설정
 - 못 한 것(단언 보호): TypeScript 전체 문법. `/` 판별은 앞 토큰으로만 하므로 다르게 읽는 자리가 더 남아 있을 수 있음(`void {}` 다음 줄의 `/`는 `tsc` 타입 오류에만 걸림). 실제 모델이 낸 결과에 대한 수리 검사
 - 확인한 것(화면 테스트): macOS arm64(Node 24.21.0)에서 seed 테스트 통과, `x-test-id`가 화면 이동, 페이지 안 `fetch`, `request` fixture 요청의 서버 로그에 남음
+- 확인한 것(서버 로그 판정): 로그·기대값·화면 fixture와 데모 처리기가 쓴 로그의 판정(`go test -race ./...`, macOS arm64), seed 실행의 `demo-open`이 `needs_check`(`no_expectation`). 저장소 밖 사본에서 실제 Playwright 화면 첨부가 `no_baseline`, 같은 실행 방식의 두 번째 화면이 `pass`
+- 못 한 것(서버 로그 판정): 실제 서비스에서 로그가 늦게 도착하는 경우, ubuntu 러너에서 같은 화면을 두 번 찍을 때의 픽셀 차이, 사람이 정한 기대값과 기준 화면(#14)
 - 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함

@@ -59,6 +59,9 @@ jobs:
       - name: 보고서 검사
         if: ${{ !cancelled() }}
         run: go run ./cmd/uiqa report-check --run "$UIQA_RUN_ID"
+      - name: 서버 로그 판정
+        if: ${{ !cancelled() }}
+        run: go run ./cmd/uiqa judge --run "$UIQA_RUN_ID" --summary "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
