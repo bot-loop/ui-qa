@@ -280,3 +280,38 @@ func TestCheckAddr(t *testing.T) {
 		})
 	}
 }
+
+// Routes의 모든 항목이 처리기에 있고, 경로마다 처리기가 받는 메서드와 같은지 확인한다.
+func TestRoutesMatchHandler(t *testing.T) {
+	h := New(io.Discard)
+	methods := map[string][]string{}
+	for _, r := range Routes() {
+		methods[r.Path] = append(methods[r.Path], r.Method)
+		if code := do(h, "", r.Method, r.Path, "").Code; code == http.StatusNotFound || code == http.StatusMethodNotAllowed {
+			t.Errorf("%s %s: %d", r.Method, r.Path, code)
+		}
+	}
+	if len(methods) != 7 {
+		t.Errorf("경로 %d개", len(methods))
+	}
+	for path, want := range methods {
+		if got := do(h, "", http.MethodOptions, path, "").Header().Get("Allow"); got != strings.Join(want, ", ") {
+			t.Errorf("%s: 처리기 %q, Routes %q", path, got, want)
+		}
+	}
+}
+
+func TestPages(t *testing.T) {
+	pages, err := Pages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != 3 {
+		t.Errorf("화면 %d개", len(pages))
+	}
+	for path, want := range pages {
+		if got := do(New(io.Discard), "", http.MethodGet, path, "").Body.Bytes(); !bytes.Equal(got, want) {
+			t.Errorf("%s: 처리기의 HTML과 다름", path)
+		}
+	}
+}

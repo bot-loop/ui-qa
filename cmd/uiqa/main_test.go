@@ -31,6 +31,17 @@ func TestUsage(t *testing.T) {
 		{"run", "--run", "../x"},
 		{"run", "--run", "a", "extra"},
 		{"run", "--run", "a", "--tc", ""},
+		{"draft"},
+		{"draft", "--spec", "specs/a1.md"},
+		{"draft", "--request", "r.json"},
+		{"draft", "--spec", "specs/a1.md", "--request", "r.json", "--response", "s.json"},
+		{"draft", "--spec", "specs/a1.md", "--request", "r.json", "extra"},
+		{"draft", "--spec", "specs/a1.md", "--request", "r.json", "--trigger", "human"},
+		{"draft", "--spec", "specs/a1.md", "--response", "s.json", "--trigger", "human"},
+		{"draft", "--spec", "specs/a1.md", "--response", "s.json", "--bot-version", "a"},
+		{"draft", "--spec", "specs/a1.md", "--response", "s.json", "--bot-version", "a", "--trigger", "cron"},
+		{"draft", "--spec", "specs/a1.md", "--response", "s.json", "--bot-version", "a", "--trigger", "human", "--tc", ""},
+		{"draft", "--spec", "specs/a1.md", "--response", "s.json", "--bot-version", "a", "--trigger", "human", "--out", ""},
 	} {
 		if code, _, _ := exec(args...); code != exitUsage {
 			t.Errorf("%q: 종료 코드 %d", args, code)

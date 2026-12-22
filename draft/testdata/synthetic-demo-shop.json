@@ -1,0 +1,9 @@
+{
+  "text": "{\"cases\": [{\"id\": \"demo-order\", \"title\": \"상품 하나를 담아 주문한다\", \"audience\": \"agent\", \"section\": \"주문\", \"steps\": [{\"text\": \"상품 목록에서 연필을 담는다\", \"quote\": \"상품마다 담기 버튼이 있다\", \"requests\": [\"POST /api/cart\"]}, {\"text\": \"받는 사람을 적고 주문을 제출한다\", \"quote\": \"받는 사람을 적고 주문을 제출한다\", \"requests\": [\"POST /api/orders\"]}, {\"text\": \"주문 번호가 보이는지 확인한다\", \"quote\": \"주문이 끝나면 주문 번호를 보여 준다\", \"requests\": []}], \"gaps\": [{\"kind\": \"undefined\", \"quote\": \"많이 주문하면 제한한다\", \"question\": \"제한하는 수량이 몇 개인지\"}]}, {\"id\": \"demo-cart-change\", \"title\": \"장바구니에서 수량을 바꾼다\", \"audience\": \"agent\", \"section\": \"장바구니\", \"steps\": [{\"text\": \"장바구니에서 연필 수량을 2개로 바꾼다\", \"quote\": \"장바구니에서 수량을 바꿀 수 있다\", \"requests\": [\"PATCH /api/cart\"]}], \"gaps\": []}]}",
+  "provider": "synthetic",
+  "request_model": "synthetic",
+  "response_model": "synthetic",
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "truncated": false
+}
