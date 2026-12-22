@@ -4,10 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/bot-loop/ui-qa/guard"
@@ -116,5 +122,120 @@ func TestCheckStdoutError(t *testing.T) {
 	var stderr bytes.Buffer
 	if code := run(t.Context(), []string{"check", "--base", "HEAD", "--head", "HEAD"}, failingWriter{}, &stderr); code != exitStore {
 		t.Errorf("code=%d %s", code, stderr.String())
+	}
+}
+
+// fakeAPI는 PR 1의 응답을 흉내 내고 받은 요청 수를 센다. status가 0이 아니면 그 상태로만 답한다.
+func fakeAPI(t *testing.T, status int, labels string) *atomic.Int32 {
+	t.Helper()
+	head, err := exec.Command("git", "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha := strings.TrimSpace(string(head))
+	calls := new(atomic.Int32)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if status != 0 {
+			w.WriteHeader(status)
+			return
+		}
+		body := fmt.Sprintf(`{"user":{"login":"author"},"head":{"sha":%q,"ref":"x","repo":{"full_name":"o/r"}},"labels":%s}`, sha, labels)
+		switch r.URL.Path {
+		case "/repos/o/r/activity":
+			body = fmt.Sprintf(`[{"after":%q,"timestamp":"2026-01-01T00:00:00Z","actor":{"login":"author"}}]`, sha)
+		case "/repos/o/r/issues/1/events":
+			body = `[{"event":"labeled","created_at":"2026-01-01T00:00:01Z","performed_via_github_app":null,` +
+				`"actor":{"login":"owner","type":"User"},"label":{"name":"단언-승인"}}]`
+		}
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("GITHUB_API_URL", server.URL)
+	t.Setenv("GITHUB_TOKEN", "")
+	return calls
+}
+
+const approvalLabels = `[{"name":"단언-승인"}]`
+
+func runGate(t *testing.T, summary string) (code int, stdout, stderr string) {
+	t.Helper()
+	head, err := exec.Command("git", "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return assertguard(t, "gate", "--repo", "o/r", "--pr", "1", "--base", "HEAD~1",
+		"--head", strings.TrimSpace(string(head)), "--summary", summary)
+}
+
+func TestGateNoViolation(t *testing.T) {
+	repo(t, base, base+"await page.reload();\n")
+	calls := fakeAPI(t, http.StatusInternalServerError, "[]")
+	summary := filepath.Join(t.TempDir(), "s.md")
+	code, stdout, stderr := runGate(t, summary)
+	if code != exitOK || stdout != "통과: 위반 없음\n" || calls.Load() != 0 {
+		t.Errorf("code=%d calls=%d stdout=%q stderr=%q", code, calls.Load(), stdout, stderr)
+	}
+	if data, err := os.ReadFile(summary); err != nil || !strings.Contains(string(data), "### 확인 목록 1건") {
+		t.Errorf("summary=%s err=%v", data, err)
+	}
+}
+
+func TestGateVerdicts(t *testing.T) {
+	for _, c := range []struct {
+		name            string
+		status          int
+		labels          string
+		code            int
+		output, summary string
+	}{
+		{"approved", 0, approvalLabels, exitOK, `통과: "owner"가 승인함`, "결과: 승인됨"},
+		{"not_approved", 0, "[]", exitFail, "라벨을 떼고 다시 달 것", "결과: 승인 없음"},
+		{"forbidden", http.StatusForbidden, approvalLabels, exitUndecidable, "403", "결과: 확인 실패"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo(t, base, "await expect(a).toBe(2);\n")
+			fakeAPI(t, c.status, c.labels)
+			summary := filepath.Join(t.TempDir(), "s.md")
+			code, stdout, stderr := runGate(t, summary)
+			if code != c.code || !strings.Contains(stdout+stderr, c.output) || !strings.Contains(stderr, "위반 assertion_changed") {
+				t.Errorf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+			if data, err := os.ReadFile(summary); err != nil || !strings.Contains(string(data), c.summary) {
+				t.Errorf("summary=%s err=%v", data, err)
+			}
+		})
+	}
+}
+
+func TestGateAPIError(t *testing.T) {
+	repo(t, base, "await expect(a).toBe(2);\n")
+	fakeAPI(t, http.StatusInternalServerError, approvalLabels)
+	code, stdout, stderr := runGate(t, "")
+	if code != exitUndecidable || stdout != "" {
+		t.Errorf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
+func TestGateExitCodes(t *testing.T) {
+	repo(t, base, base)
+	missing := filepath.Join(t.TempDir(), "none", "s.md")
+	ok := []string{"gate", "--repo", "o/r", "--pr", "1", "--base", "HEAD~1", "--head", "HEAD"}
+	for _, c := range []struct {
+		args []string
+		want int
+	}{
+		{[]string{"gate"}, exitUsage},
+		{append(slices.Clone(ok), "extra"), exitUsage},
+		{append(slices.Clone(ok), "--repo", "o/r/../x"), exitUsage},
+		{append(slices.Clone(ok), "--pr", "0"), exitUsage},
+		{append(slices.Clone(ok), "--base", ""), exitUsage},
+		{append(slices.Clone(ok), "--head", ""), exitUsage},
+		{append(slices.Clone(ok), "--head", "nope"), exitUndecidable},
+		{append(slices.Clone(ok), "--summary", missing), exitStore},
+	} {
+		if code, _, stderr := assertguard(t, c.args...); code != c.want {
+			t.Errorf("%q: code=%d want=%d stderr=%q", c.args, code, c.want, stderr)
+		}
 	}
 }
