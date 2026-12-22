@@ -80,12 +80,11 @@ func Check(ctx context.Context, base, head Files) (Report, error) {
 			file(codeExpectationChanged)
 		case !inHead:
 			file(codeFileRemoved)
-		case name == configFile:
+		case isConfig(name):
 			file(codeConfigChanged)
-		case inBase && !strings.HasSuffix(name, ".spec.ts"):
+		case !strings.HasSuffix(name, ".spec.ts"):
+			// 새 파일도 위반이다. fixtures.js, tsconfig.json, node_modules는 단언이 쓰는 모듈을 가린다.
 			file(codeHelperChanged)
-		case !isScript(name):
-			report.Review = append(report.Review, Finding{Code: codeAdded, Path: name, Line: 1})
 		default:
 			err = compare(ctx, name, before, after, !inBase, &report)
 		}
