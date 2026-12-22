@@ -35,8 +35,9 @@
 | `.github/workflows/ci.yml` | 이 저장소 CI. Go 검사(`check`)와 화면 테스트(`e2e`) | 있음 |
 | `cmd/demo/` | 데모 서버 실행. `--addr 127.0.0.1:<포트> --log <파일>` | 있음 |
 | `serverlog/` | 서버 로그 한 줄의 형식 | 있음 |
-| `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check` | 있음 |
-| `guard/` | 단언·skip 변경 검사 규칙과 수리 검사. 사례는 `guard/testdata/` | 있음 |
+| `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
+| `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
+| `.github/CODEOWNERS` | 화면 테스트, 검사기, `.github/`의 소유자 | 있음 |
 | `judge/` | 서버 로그 대조 판정 | 계획 |
 | `triage/` | 실패 원인 분류와 집계 | 계획 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML) | 계획 |
@@ -88,7 +89,7 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 - 결과 JSON(`violations`, `selectors`, `review`)은 stdout, `--json`을 주면 파일. 위반 요약은 stderr
 - 종료 코드: 0 통과, 1 위반, 2 인자 오류, 3 확인 실패(git 실패, 없는 커밋, 심볼릭 링크, 서브모듈), 4 결과 저장 실패
 - `go run`은 0이 아닌 종료 코드를 1로 바꿈. 코드를 구분하는 호출은 빌드한 파일로 실행
-- CI 연결과 사람 승인 라벨은 #4
+- CI 워크플로(`.github/workflows/assertguard.yml`)는 아직 없음(#4). 지금 PR에서는 검사가 자동으로 돌지 않음
 
 | 코드 | 조건 | 결과 |
 |---|---|---|
@@ -109,6 +110,24 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 - 수리 검사(`guard.CheckRepair`)는 기존 `.spec.ts`의 `action_selector`만 통과. `added`, `other`는 위반, 그 밖의 파일 변경은 `outside_repair`
 - 어휘 수준의 검사. 계산된 이름(`test[name]`)으로 만든 skip, `return`이나 조건문으로 단언을 건너뛰는 새 줄은 `added`·`other`로만 보이므로 `review`를 사람이 읽음
 
+### 승인 절차
+
+```sh
+assertguard gate --repo <소유자/저장소> --pr <번호> --base <커밋> --head <커밋> [--summary <파일>]
+```
+
+1. 단언 변경 PR에서 `gate`가 위반 목록을 출력하고 실패
+2. PR 작성자도 마지막 push를 한 사람도 아닌 사람이 목록을 확인
+3. 그 사람이 `단언-승인` 라벨을 닮. 이미 붙어 있으면 떼고 다시 닮
+4. 새 commit을 push하면 앞의 승인은 효력이 없음
+
+- 위반이 없으면 API를 호출하지 않고 통과
+- 승인 조건: PR의 현재 head가 `--head`와 같음, 라벨이 있음, 마지막 라벨 이벤트가 `labeled`, 라벨을 단 주체가 GitHub App을 거치지 않은 `User`, PR 작성자와 마지막 push 사용자가 아님, 라벨 시각이 마지막 push보다 뒤(같은 초는 불가)
+- 종료 코드: 0 통과, 1 승인 없음, 2 인자 오류, 3 확인 실패(git 실패, API 오류, head 불일치, push나 작성자 확인 불가), 4 요약 저장 실패
+- 토큰은 `GITHUB_TOKEN`, 주소는 `GITHUB_API_URL`(없으면 `https://api.github.com`). HTTP 상한 10초, 응답 상한 8MiB, 재시도 없음
+- 저장소 설정이 따로 필요: 「단언 보호」 필수 검사 지정, Code Owners 리뷰 강제. 설정 전에는 검사가 실패해도 병합 가능
+- 라벨을 다는 계정은 PR 작성 계정과 달라야 함. 사람의 개인 토큰으로 단 라벨은 그 사람과 구분되지 않음
+
 ## 권한 경계
 
 원칙: 에이전트(LLM) 프로세스는 변경 권한 토큰을 갖지 않고 bot-guard 샌드박스 안에서만 실행한다. 이 저장소에는 bot-approval로 보내는 변경 동작이 없다.
@@ -125,7 +144,7 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 ## 다른 저장소와 연결
 
 - `bot-record`: 실행마다 `record.Span`을 남기고 봇 ID를 `reconcile` 기대 목록에 등록한다. 가상 고객 실행은 `bot.data_scope=customer`로 남기고, 기록 검사가 외부 모델 사용을 거부한다
-- `bot-approval`: 쓰지 않는다. TC 승인과 단언 변경 승인은 사람이 GitHub PR 리뷰와 CODEOWNERS로 처리한다
+- `bot-approval`: 쓰지 않는다. TC 승인과 단언 변경 승인은 사람이 GitHub PR 라벨(`단언-승인`), 리뷰, CODEOWNERS로 처리한다
 - `bot-guard`: Test Agents와 가상 고객 실행기를 가두는 샌드박스 런처
 
 ## 검증
@@ -144,6 +163,8 @@ go test -race ./...
 - 확인한 것: 데모 API 응답과 로그 형식(`go test -race ./...`, macOS arm64와 CI ubuntu), Chromium에서 담기, 장바구니, 주문 제출 흐름(저장소 밖 임시 스크립트로 한 번)
 - 확인한 것(단언 보호): `guard/testdata/`의 사례와 git 저장소 테스트(`go test -race ./...`, macOS arm64), seed 테스트 사본의 단언 삭제가 위반으로 나옴
 - `/`를 정하지 못하는 자리: 값 뒤의 줄 첫머리, `>`, 점 없는 `of`, `as` 뒤의 예약어 타입, 같은 줄의 `}` 다음. 같은 줄로 옮기거나 괄호로 감싸면 읽힘
+- 확인한 것(승인 확인): `httptest`로 흉내 낸 API 응답(`go test -race ./...`, macOS arm64)
+- 못 한 것(승인 확인): 실제 PR에서의 `gate` 실행, `contents: read` 토큰으로 PR·라벨 이벤트·저장소 활동 읽기, 필수 검사와 Code Owners 설정
 - 못 한 것(단언 보호): TypeScript 전체 문법. `/` 판별은 앞 토큰으로만 하므로 다르게 읽는 자리가 더 남아 있을 수 있음(`void {}` 다음 줄의 `/`는 `tsc` 타입 오류에만 걸림). 실제 healer 결과에 대한 수리 검사
 - 확인한 것(화면 테스트): macOS arm64(Node 24.21.0)에서 seed 테스트 통과, `x-test-id`가 화면 이동, 페이지 안 `fetch`, `request` fixture 요청의 서버 로그에 남음
 - 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함
