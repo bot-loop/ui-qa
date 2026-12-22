@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>장바구니 - 데모 상점</title>
+</head>
+<body>
+<h1>장바구니</h1>
+<ul id="lines"></ul>
+<p role="status" id="total"></p>
+<a href="/checkout">주문하기</a>
+<a href="/">상품 목록</a>
+<script>
+const total = document.getElementById('total');
+fetch('/api/cart').then((res) => {
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+}).then((cart) => {
+  for (const line of cart.lines) {
+    const li = document.createElement('li');
+    li.textContent = line.name + ' ' + line.quantity + '개 ' + line.amount + '원';
+    document.getElementById('lines').append(li);
+  }
+  total.textContent = '합계 ' + cart.total + '원';
+}).catch((e) => { total.textContent = '장바구니 조회 실패: ' + e.message; });
+</script>
+</body>
+</html>

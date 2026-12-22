@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>데모 상점</title>
+</head>
+<body>
+<h1>데모 상점</h1>
+<ul id="items"></ul>
+<p role="status" id="result"></p>
+<a href="/cart">장바구니</a>
+<script>
+const result = document.getElementById('result');
+async function request(path, options) {
+  const res = await fetch(path, options);
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+}
+async function add(item) {
+  try {
+    await request('/api/cart', { method: 'POST', body: JSON.stringify({ item_id: item.id, quantity: 1 }) });
+    result.textContent = item.name + ' 담음';
+  } catch (e) {
+    result.textContent = '담기 실패: ' + e.message;
+  }
+}
+request('/api/items').then(({ items }) => {
+  for (const item of items) {
+    const li = document.createElement('li');
+    const button = document.createElement('button');
+    button.textContent = item.name + ' 담기';
+    button.addEventListener('click', () => add(item));
+    li.append(item.name + ' ' + item.price + '원 ', button);
+    document.getElementById('items').append(li);
+  }
+}).catch((e) => { result.textContent = '목록 조회 실패: ' + e.message; });
+</script>
+</body>
+</html>

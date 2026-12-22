@@ -33,14 +33,25 @@
 | 경로 | 내용 | 상태 |
 |---|---|---|
 | `.github/workflows/ci.yml` | 이 저장소 CI(Go). Playwright job은 이슈로 추가 | 있음 |
+| `cmd/demo/` | 데모 서버 실행. `--addr 127.0.0.1:<포트> --log <파일>` | 있음 |
+| `serverlog/` | 서버 로그 한 줄의 형식 | 있음 |
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사기 | 계획 |
 | `judge/` | 서버 로그 대조 판정 | 계획 |
 | `triage/` | 실패 원인 분류와 집계 | 계획 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML) | 계획 |
 | `e2e/` | Playwright 프로젝트(TypeScript), `e2e/expect/`는 사람만 수정 | 계획 |
-| `demo/` | 로컬 확인용 데모 웹앱과 구조화 서버 로그 | 계획 |
+| `demo/` | 로컬 확인용 데모 웹앱과 구조화 서버 로그 | 있음 |
 | `experiments/virtual-users/` | 가상 고객 실험 | 계획 |
 | `docs/` | 설계 메모, 측정 결과. v0.1 구현 계약은 `docs/design/v0.1.md` | 있음 |
+
+## 데모 서버
+
+```sh
+go run ./cmd/demo --addr 127.0.0.1:20930 --log out/manual/_raw/server.jsonl
+```
+
+- 화면 `/`(상품 목록), `/cart`, `/checkout`. API와 이벤트 이름은 `docs/design/v0.1.md` #1 절
+- `--addr`과 `--log`는 필수. 로그 파일이 이미 있으면 종료 코드 1
 
 ## 권한 경계
 
@@ -74,4 +85,5 @@ go test -race ./...
 
 ## 확인한 것과 못 한 것
 
-- 아직 없음. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함
+- 확인한 것: 데모 API 응답과 로그 형식(`go test -race ./...`, macOS arm64와 CI ubuntu), Chromium에서 담기, 장바구니, 주문 제출 흐름(저장소 밖 임시 스크립트로 한 번)
+- 못 한 것: 화면 흐름의 저장소 안 자동 테스트(#2에서 추가), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함
