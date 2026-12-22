@@ -35,7 +35,8 @@
 | `.github/workflows/ci.yml` | 이 저장소 CI. Go 검사(`check`)와 화면 테스트(`e2e`) | 있음 |
 | `cmd/demo/` | 데모 서버 실행. `--addr 127.0.0.1:<포트> --log <파일>` | 있음 |
 | `serverlog/` | 서버 로그 한 줄의 형식 | 있음 |
-| `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사기 | 계획 |
+| `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check` | 있음 |
+| `guard/` | 단언·skip 변경 검사 규칙과 수리 검사. 사례는 `guard/testdata/` | 있음 |
 | `judge/` | 서버 로그 대조 판정 | 계획 |
 | `triage/` | 실패 원인 분류와 집계 | 계획 |
 | `tc/` | 사람용·에이전트용 TC 정의(YAML) | 계획 |
@@ -77,6 +78,37 @@ npx playwright test
 - 같은 실행 id를 다시 쓰면 실행이 실패함. 이때 앞 실행의 `_raw/artifacts/`와 `report.json`은 Playwright가 지우거나 덮어씀
 - trace 보기: `npx playwright show-trace ../out/<실행 id>/_raw/artifacts/<폴더>/trace.zip`
 
+## 단언 보호 검사
+
+```sh
+go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
+```
+
+- merge-base와 head의 파일 내용을 비교. 보호 경로는 `e2e/tests/**`, `e2e/expect/**`, `e2e/playwright.config.ts`
+- 결과 JSON(`violations`, `selectors`, `review`)은 stdout, `--json`을 주면 파일. 위반 요약은 stderr
+- 종료 코드: 0 통과, 1 위반, 2 인자 오류, 3 확인 실패(git 실패, 없는 커밋, 심볼릭 링크, 서브모듈), 4 결과 저장 실패
+- `go run`은 0이 아닌 종료 코드를 1로 바꿈. 코드를 구분하는 호출은 빌드한 파일로 실행
+- CI 연결과 사람 승인 라벨은 #4
+
+| 코드 | 조건 | 결과 |
+|---|---|---|
+| `expectation_changed` | `e2e/expect/` 아래 추가, 수정, 삭제 | 위반 |
+| `file_removed` | 보호 경로의 파일 삭제(이름 바꾸기 포함) | 위반 |
+| `config_changed` | `playwright.config.ts` 변경 | 위반 |
+| `helper_changed` | `e2e/tests/`에서 `.spec.ts`가 아닌 기존 파일의 수정 | 위반 |
+| `assertion_changed` | 단언 문장의 줄을 지우거나 바꿈, 단언 문장 안에 줄을 넣음. 주석 처리 포함 | 위반 |
+| `soft_assertion` | 새 줄의 `expect.soft`, `expect.configure` | 위반 |
+| `disabled_test` | 새 줄의 `skip`, `fixme`, `only`, `fail`. 주석을 풀어 살아난 줄 포함 | 위반 |
+| `expect_binding` | `expect`나 `test`를 묶는 줄의 변경. 새 파일의 `./fixtures` import는 허용 | 위반 |
+| `assertion_selector` | 행동 문장이 아닌 곳의 선택자 변경, 검증에 쓰는 이름의 선언이나 대입 변경(값 포함) | 위반 |
+| `unreadable` | 토큰으로 나누지 못함. HTML 주석 표기, 식별자 이스케이프, `/`가 나눗셈인지 정하지 못하는 자리 포함 | 위반 |
+| `action_selector` | 행동 문장의 선택자만 바뀜 | 허용, `selectors`에 표시 |
+| `added` | 새 줄만 있음 | 허용, `review`에 표시 |
+| `other` | 그 밖의 기존 줄 변경 | 허용, `review`에 표시 |
+
+- 수리 검사(`guard.CheckRepair`)는 기존 `.spec.ts`의 `action_selector`만 통과. `added`, `other`는 위반, 그 밖의 파일 변경은 `outside_repair`
+- 어휘 수준의 검사. 계산된 이름(`test[name]`)으로 만든 skip, `return`이나 조건문으로 단언을 건너뛰는 새 줄은 `added`·`other`로만 보이므로 `review`를 사람이 읽음
+
 ## 권한 경계
 
 원칙: 에이전트(LLM) 프로세스는 변경 권한 토큰을 갖지 않고 bot-guard 샌드박스 안에서만 실행한다. 이 저장소에는 bot-approval로 보내는 변경 동작이 없다.
@@ -110,5 +142,8 @@ go test -race ./...
 ## 확인한 것과 못 한 것
 
 - 확인한 것: 데모 API 응답과 로그 형식(`go test -race ./...`, macOS arm64와 CI ubuntu), Chromium에서 담기, 장바구니, 주문 제출 흐름(저장소 밖 임시 스크립트로 한 번)
+- 확인한 것(단언 보호): `guard/testdata/`의 사례와 git 저장소 테스트(`go test -race ./...`, macOS arm64), seed 테스트 사본의 단언 삭제가 위반으로 나옴
+- `/`를 정하지 못하는 자리: 값 뒤의 줄 첫머리, `>`, 점 없는 `of`, `as` 뒤의 예약어 타입, 같은 줄의 `}` 다음. 같은 줄로 옮기거나 괄호로 감싸면 읽힘
+- 못 한 것(단언 보호): TypeScript 전체 문법. `/` 판별은 앞 토큰으로만 하므로 다르게 읽는 자리가 더 남아 있을 수 있음(`void {}` 다음 줄의 `/`는 `tsc` 타입 오류에만 걸림). 실제 healer 결과에 대한 수리 검사
 - 확인한 것(화면 테스트): macOS arm64(Node 24.21.0)에서 seed 테스트 통과, `x-test-id`가 화면 이동, 페이지 안 `fetch`, `request` fixture 요청의 서버 로그에 남음
 - 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함

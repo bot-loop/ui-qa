@@ -1,0 +1,7 @@
+{
+  "violations": [
+    "assertion_changed e2e/tests/cart.spec.ts:7"
+  ],
+  "selectors": [],
+  "review": []
+}

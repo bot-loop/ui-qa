@@ -1,0 +1,7 @@
+{
+  "violations": [
+    "config_changed e2e/playwright.config.ts:1"
+  ],
+  "selectors": [],
+  "review": []
+}

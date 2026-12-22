@@ -1,0 +1,7 @@
+{
+  "violations": [
+    "expectation_changed e2e/expect/demo-open.yaml:1"
+  ],
+  "selectors": [],
+  "review": []
+}

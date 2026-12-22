@@ -1,0 +1,10 @@
+{
+  "violations": [],
+  "selectors": [],
+  "review": [
+    "added e2e/tests/new.spec.ts:1"
+  ],
+  "repair": [
+    "outside_repair e2e/tests/new.spec.ts:1"
+  ]
+}
