@@ -315,7 +315,7 @@ go run ./cmd/uiqa mutate --run <실행 id> [--expect e2e/expect] [--doc <Markdow
 go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 ```
 
-- merge-base와 head의 파일 내용을 비교. 보호 경로는 `e2e/tests/**`, `e2e/expect/**`, `e2e/playwright.config.ts`. `tc/**`는 승인 상태를 검사(`tc/README.md`는 제외)
+- merge-base와 head의 파일 내용을 비교. 보호 경로는 `e2e/tests/**`, `e2e/expect/**`, `e2e/playwright.config.ts`, `e2e/tsconfig.json`. `tc/**`는 승인 상태를 검사(`tc/README.md`는 제외)
 - 결과 JSON(`violations`, `selectors`, `review`)은 stdout, `--json`을 주면 파일. 위반 요약은 stderr
 - 종료 코드: 0 통과, 1 위반, 2 인자 오류, 3 확인 실패(git 실패, 없는 커밋, 심볼릭 링크, 서브모듈), 4 결과 저장 실패
 - CI `e2e` job은 PR 실행에서 `check` 결과를 증거 artifact에 남김(주간 보고의 집계 자료). 병합을 막지 않음
@@ -326,12 +326,12 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 |---|---|---|
 | `expectation_changed` | `e2e/expect/` 아래 추가, 수정, 삭제 | 위반 |
 | `file_removed` | 보호 경로의 파일 삭제(이름 바꾸기 포함) | 위반 |
-| `config_changed` | `playwright.config.ts` 변경 | 위반 |
-| `helper_changed` | `e2e/tests/`에서 `.spec.ts`가 아닌 기존 파일의 수정 | 위반 |
+| `config_changed` | `e2e/playwright.config.ts`, `e2e/tsconfig.json` 추가, 수정 | 위반 |
+| `helper_changed` | `e2e/tests/`에서 `.spec.ts`가 아닌 파일의 추가, 수정. `fixtures.js`, `tsconfig.json`, `node_modules` 같은 새 파일은 `./fixtures`나 `@playwright/test`를 가림 | 위반 |
 | `assertion_changed` | 단언 문장의 줄을 지우거나 바꿈, 단언 문장 안에 줄을 넣음. 주석 처리 포함 | 위반 |
 | `soft_assertion` | 새 줄의 `expect.soft`, `expect.configure` | 위반 |
 | `disabled_test` | 새 줄의 `skip`, `fixme`, `only`, `fail`. 주석을 풀어 살아난 줄 포함 | 위반 |
-| `expect_binding` | `expect`나 `test`를 묶는 줄의 변경. 새 파일의 `./fixtures` import는 허용 | 위반 |
+| `expect_binding` | `expect`나 `test`를 묶는 줄의 변경. import·export의 문자열 이름(`'expect'`, 이스케이프가 든 이름) 포함. 새 파일이 `e2e/tests/fixtures`에서 가져오는 import는 허용 | 위반 |
 | `assertion_selector` | 행동 문장이 아닌 곳의 선택자 변경, 검증에 쓰는 이름의 선언이나 대입 변경(값 포함) | 위반 |
 | `unreadable` | 토큰으로 나누지 못함. HTML 주석 표기, 식별자 이스케이프, `/`가 나눗셈인지 정하지 못하는 자리 포함. TC는 앞이나 뒤의 `status`를 읽지 못함, `*.yaml`이 아닌 파일 | 위반 |
 | `case_approved` | `tc/` 파일의 추가, 수정, 삭제에서 앞이나 뒤가 `status: approved` | 위반 |
@@ -342,6 +342,7 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 
 - 수리 검사(`guard.CheckRepair`)는 기존 `.spec.ts`의 `action_selector`만 통과. `added`, `other`는 위반, 그 밖의 파일 변경은 `outside_repair`
 - 어휘 수준의 검사. 계산된 이름(`test[name]`)으로 만든 skip, `return`이나 조건문으로 단언을 건너뛰는 새 줄은 `added`·`other`로만 보이므로 `review`를 사람이 읽음
+- `e2e/package.json`과 `package-lock.json`은 보호 경로가 아님. 패키지 이름이나 의존성을 바꿔 `@playwright/test`를 가리는 변경은 diff 리뷰로만 봄
 
 ### 승인 절차
 

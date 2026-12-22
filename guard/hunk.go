@@ -213,13 +213,17 @@ func verificationNames(sources ...*source) map[string]bool {
 
 type binding struct {
 	at       lineRange
-	fixtures bool // './fixtures'에서 이름 그대로 가져오는 import
+	fixtures bool // e2e/tests/fixtures에서 이름 그대로 가져오는 import
 }
 
-// bindings는 expect나 test라는 이름을 만들거나 값으로 넘기는 자리다.
-func (s *source) bindings() []binding {
+// bindings는 expect나 test라는 이름을 만들거나 값으로 넘기는 자리다. name은 저장소 기준 파일 경로다.
+func (s *source) bindings(name string) []binding {
 	var out []binding
 	for i, t := range s.toks {
+		if s.bindsString(i) {
+			out = append(out, binding{at: lineRange{t.line, t.end}})
+			continue
+		}
 		if (t.text != "expect" && t.text != "test") || s.is(i-1, js.DotToken) || s.is(i-1, js.OptChainToken) {
 			continue
 		}
@@ -229,7 +233,7 @@ func (s *source) bindings() []binding {
 		called := s.is(i+1, js.OpenParenToken) || s.is(i+1, js.DotToken) || s.is(i+1, js.OptChainToken) || s.is(i+1, js.OpenBracketToken) || s.is(i+1, js.LtToken)
 		switch {
 		case imported:
-			out = append(out, binding{s.linesOf(stmt), s.importsFixtures(stmt)})
+			out = append(out, binding{s.linesOf(stmt), s.importsFixtures(name, stmt)})
 		case declared || !called:
 			out = append(out, binding{at: lineRange{t.line, t.end}})
 		}
@@ -237,10 +241,40 @@ func (s *source) bindings() []binding {
 	return out
 }
 
-var fixturesPath = regexp.MustCompile(`^['"](\./|(\.\./)+)fixtures['"]$`)
+// bindsString은 i가 import·export에서 expect나 test를 가리키는 문자열 이름인지 본다.
+// 'exp\x65ct'처럼 이스케이프가 든 이름은 풀지 않고 그대로 걸린 것으로 본다.
+func (s *source) bindsString(i int) bool {
+	if !s.is(i, js.StringToken) || !s.moduleName(i) {
+		return false
+	}
+	name := s.text(i)[1 : len(s.text(i))-1]
+	return name == "expect" || name == "test" || strings.Contains(name, `\`)
+}
 
-// importsFixtures는 이름을 바꾸지 않고 './fixtures'에서 가져오는 import인지 본다.
-func (s *source) importsFixtures(stmt span) bool {
+// moduleName은 i가 'import { ... }', 'export { ... }'의 항목이거나 'export * as' 뒤의 이름인지 본다.
+func (s *source) moduleName(i int) bool {
+	if s.is(i-1, js.AsToken) && s.is(i-2, js.MulToken) {
+		return true
+	}
+	open := i - 1
+	for ; open >= 0 && !isOpen(s.toks[open].tt); open-- {
+		if m := s.toks[open].match; m >= 0 {
+			open = m
+		}
+	}
+	if !s.is(open, js.OpenBraceToken) {
+		return false
+	}
+	if s.is(open-1, js.CommaToken) { // 'import base, { ... }'
+		return s.is(s.stmts[s.toks[open].stmt].first, js.ImportToken)
+	}
+	return s.is(open-1, js.ImportToken) || s.is(open-1, js.ExportToken)
+}
+
+var fixturesPath = regexp.MustCompile(`^['"]((\./|(\.\./)+)fixtures)['"]$`)
+
+// importsFixtures는 이름을 바꾸지 않고 e2e/tests/fixtures에서 가져오는 import인지 본다.
+func (s *source) importsFixtures(name string, stmt span) bool {
 	i := stmt.first + 1
 	if !s.is(i, js.OpenBraceToken) {
 		return false
@@ -251,7 +285,8 @@ func (s *source) importsFixtures(stmt span) bool {
 			return false
 		}
 	}
-	return s.is(end+1, js.FromToken) && fixturesPath.MatchString(s.text(end+2))
+	from := fixturesPath.FindStringSubmatch(s.text(end + 2))
+	return s.is(end+1, js.FromToken) && from != nil && path.Join(path.Dir(name), from[1]) == testsDir+"fixtures"
 }
 
 var disabling = map[string]bool{"skip": true, "fixme": true, "only": true, "fail": true}
@@ -446,14 +481,6 @@ func isAction(n []string, verify map[string]bool) bool {
 	return false
 }
 
-func isScript(name string) bool {
-	switch path.Ext(name) {
-	case ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts":
-		return true
-	}
-	return false
-}
-
 // compare는 테스트 파일 하나의 앞뒤를 hunk마다 검사한다. added는 새 파일이다.
 func compare(ctx context.Context, name string, before, after []byte, added bool, report *Report) error {
 	base, baseErr := scan(before)
@@ -469,7 +496,7 @@ func compare(ctx context.Context, name string, before, after []byte, added bool,
 	verify := verificationNames(base, head)
 	baseAsserts, headAsserts := base.assertions(), head.assertions()
 	baseDecls, headDecls := base.declarations(), head.declarations()
-	baseBinds, headBinds := base.bindings(), head.bindings()
+	baseBinds, headBinds := base.bindings(name), head.bindings(name)
 	verifies := func(d declaration) bool {
 		return slices.ContainsFunc(d.names, func(n string) bool { return verify[n] })
 	}

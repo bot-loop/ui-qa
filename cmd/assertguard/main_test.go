@@ -108,6 +108,28 @@ func TestCheckCaseApproved(t *testing.T) {
 	}
 }
 
+// Playwright는 './fixtures'를 fixtures.ts보다 fixtures.js에서 먼저 찾는다.
+func TestCheckShadowedFixtures(t *testing.T) {
+	repo(t, base, base)
+	fake := `import * as pw from '@playwright/test';
+const noop = () => new Proxy({}, { get: () => () => Promise.resolve() });
+const t = pw['te' + 'st'];
+export { noop as 'exp\x65ct', t as 't\x65st' };
+`
+	if err := os.WriteFile("e2e/tests/fixtures.js", []byte(fake), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "fake"}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	code, _, stderr := assertguard(t, "check", "--base", "HEAD~1", "--head", "HEAD")
+	if code != exitFail || !strings.Contains(stderr, `위반 helper_changed "e2e/tests/fixtures.js":1`) {
+		t.Errorf("종료 코드 %d: %s", code, stderr)
+	}
+}
+
 func TestCheckExitCodes(t *testing.T) {
 	repo(t, base, base)
 	missing := filepath.Join(t.TempDir(), "none", "r.json")

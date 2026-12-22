@@ -25,10 +25,16 @@ const (
 	testsDir   = "e2e/tests/"
 	expectDir  = "e2e/expect/"
 	configFile = "e2e/playwright.config.ts"
+	// Playwright는 이 파일의 compilerOptions.paths로 '@playwright/test'를 다른 파일로 바꿔 읽는다.
+	tsconfigFile = "e2e/tsconfig.json"
 )
 
 func protected(name string) bool {
-	return strings.HasPrefix(name, testsDir) || strings.HasPrefix(name, expectDir) || name == configFile
+	return strings.HasPrefix(name, testsDir) || strings.HasPrefix(name, expectDir) || isConfig(name)
+}
+
+func isConfig(name string) bool {
+	return name == configFile || name == tsconfigFile
 }
 
 // gitCommand는 사용자·시스템 설정과 replace ref의 영향을 받지 않는 git 명령을 만든다.

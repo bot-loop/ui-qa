@@ -1,0 +1,7 @@
+{
+  "violations": [],
+  "selectors": [],
+  "review": [
+    "added e2e/tests/cart/new.spec.ts:1"
+  ]
+}

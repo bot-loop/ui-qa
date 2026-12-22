@@ -47,3 +47,57 @@ func TestActionStatement(t *testing.T) {
 		}
 	}
 }
+
+func TestBindsString(t *testing.T) {
+	for src, want := range map[string]bool{
+		`export { noop as 'expect' };`:                   true,
+		`export { a, noop as "test" };`:                  true,
+		`export { noop as 'exp\x65ct' };`:                true,
+		`export { noop as 't\u0065st' };`:                true,
+		`export { 'expect' } from './fake';`:             true,
+		`export * as 'expect' from './fake';`:            true,
+		`import { 'test' as t } from './fixtures';`:      true,
+		`import base, { 'test' as t } from './a';`:       true,
+		`export { noop as 'total' };`:                    false,
+		`export const words = ['a', 'test'];`:            false,
+		`export const o = { a: { b: 1 }, c: 'expect' };`: false,
+		`call(a, { 'test': 1 });`:                        false,
+		`const kind = value as 'test';`:                  false,
+		`import a from 'test';`:                          false,
+		`import { a } from 'test';`:                      false,
+		`await import('test');`:                          false,
+	} {
+		s, err := scan([]byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := false
+		for i := range s.toks {
+			got = got || s.bindsString(i)
+		}
+		if got != want {
+			t.Errorf("%s: %v, want %v", src, got, want)
+		}
+	}
+}
+
+func TestImportsFixtures(t *testing.T) {
+	for _, c := range []struct {
+		name, from string
+		want       bool
+	}{
+		{"e2e/tests/a.spec.ts", "./fixtures", true},
+		{"e2e/tests/cart/a.spec.ts", "../fixtures", true},
+		{"e2e/tests/a.spec.ts", "../fixtures", false},
+		{"e2e/tests/cart/a.spec.ts", "./fixtures", false},
+		{"e2e/tests/a.spec.ts", "fixtures", false}, // 상대 경로가 아니면 패키지 이름이다
+	} {
+		s, err := scan([]byte("import { expect } from '" + c.from + "';"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.importsFixtures(c.name, s.stmts[0]); got != c.want {
+			t.Errorf("%s의 %q: %v, want %v", c.name, c.from, got, c.want)
+		}
+	}
+}
