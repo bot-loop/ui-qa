@@ -428,7 +428,7 @@ go test -race ./...
 - 못 한 것(단언 보호): TypeScript 전체 문법. `/` 판별은 앞 토큰으로만 하므로 다르게 읽는 자리가 더 남아 있을 수 있음(`void {}` 다음 줄의 `/`는 `tsc` 타입 오류에만 걸림). 실제 모델이 낸 결과에 대한 수리 검사
 - 확인한 것(화면 테스트): macOS arm64(Node 24.21.0)에서 seed 테스트 통과, `x-test-id`가 화면 이동, 페이지 안 `fetch`, `request` fixture 요청의 서버 로그에 남음
 - 확인한 것(서버 로그 판정): 로그·기대값·화면 fixture와 데모 처리기가 쓴 로그의 판정(`go test -race ./...`, macOS arm64), seed 실행의 `demo-open`이 `needs_check`(`no_expectation`). 저장소 밖 사본에서 실제 Playwright 화면 첨부가 `no_baseline`, 같은 실행 방식의 두 번째 화면이 `pass`
-- 못 한 것(서버 로그 판정): 실제 서비스에서 로그가 늦게 도착하는 경우, ubuntu 러너에서 같은 화면을 두 번 찍을 때의 픽셀 차이, 사람이 정한 기대값과 기준 화면(#14)
+- 못 한 것(서버 로그 판정): 실제 서비스에서 로그가 늦게 도착하는 경우, ubuntu 러너에서 같은 화면을 두 번 찍을 때의 픽셀 차이, 사람이 정한 기대값과 기준 화면(#14), 실제 승인 TC의 기대값으로 내는 `not_in_report`
 - 확인한 것(실행 기록): span의 `Validate` 통과와 명령의 종료 코드(`go test -race ./...`, macOS arm64), seed 실행의 `record`가 `needs_check` span 한 줄을 남김
 - 못 한 것(실행 기록): 대사 불일치 0건. 기대 목록(bot-runtime#30)과 span을 모으는 곳이 아직 없음
 - 확인한 것(증거 보관): fixture 테스트(`go test -race ./...`, macOS arm64), seed 실행의 `demo-open/` 폴더 생성
