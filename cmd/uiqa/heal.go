@@ -11,7 +11,6 @@ import (
 
 	"github.com/bot-loop/ui-qa/heal"
 	"github.com/bot-loop/ui-qa/report"
-	"github.com/bot-loop/ui-qa/runner"
 )
 
 // healCommand는 저장소 루트에서 실행한다.
@@ -49,7 +48,7 @@ func healCommand(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		heal.Config{RepoDir: ".", Base: *base, Dir: dir, NodeModules: filepath.Join("e2e", "node_modules"), Failing: failing},
 		heal.Launcher{Path: *launcher, Policy: *policy, Stdout: stdout, Stderr: stderr},
 		// 실패한 실행이 고른 테스트만 다시 돌린다. 수리는 행동 선택자만 바꾸므로 제목이 같다.
-		heal.Playwright{Demo: demo, Grep: runner.Grep(r.Tests), Stdout: stdout, Stderr: stderr})
+		heal.Playwright{Demo: demo, Tests: r.Tests, Stdout: stdout, Stderr: stderr})
 	switch {
 	case errors.Is(err, heal.ErrStore):
 		_, _ = fmt.Fprintf(stderr, "%q\n", err.Error())

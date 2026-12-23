@@ -80,10 +80,20 @@ func TestRun(t *testing.T) {
 }
 
 func TestRunRefusesExtraMatch(t *testing.T) {
+	// 하나만 달라도 고른 테스트와 다른 테스트다.
+	title, file, suite, tc := test("aa"), test("aa"), test("aa"), test("aa")
+	tc.TC = "bb"
+	title.Title = "제목 AA"
+	file.File = "AA.spec.ts"
+	suite.Suites = []string{"묶음"}
 	for name, matched := range map[string]report.Report{
-		"extra":   listed(test("aa"), test("bb")),
-		"other":   listed(test("bb")),
-		"nothing": listed(),
+		"extra":       listed(test("aa"), test("bb")),
+		"other":       listed(test("bb")),
+		"other_tc":    listed(tc),
+		"other_title": listed(title),
+		"other_file":  listed(file),
+		"other_suite": listed(suite),
+		"nothing":     listed(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := &fake{all: listed(test("aa"), test("bb")), matched: matched, passed: true}
