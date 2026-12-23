@@ -29,8 +29,10 @@ func weeklyReport(args []string, stdout, stderr io.Writer, now time.Time) int {
 	runsDir := flags.String("runs", "", "내려받은 실행 폴더")
 	tcDir := flags.String("tc", "tc", "TC 폴더")
 	triagePath := flags.String("triage", "", "확정 파일. 없으면 triage/<주>.yaml")
+	bugsPath := flags.String("env-bugs", triage.EnvBugsPath("triage"), "환경 버그 등록 파일. 없으면 0개")
 	out := flags.String("out", "", "보고 파일. 없으면 stdout")
-	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || *name == "" || *runsDir == "" || *tcDir == "" {
+	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || *name == "" || *runsDir == "" || *tcDir == "" ||
+		*bugsPath == "" {
 		return usageError(stderr)
 	}
 	// 직접 준 빈 값은 기본값으로 바꾸지 않는다.
@@ -73,7 +75,12 @@ func weeklyReport(args []string, stdout, stderr io.Writer, now time.Time) int {
 		}
 		return exitUsage
 	}
-	summary, err := weekly.Build(runs, excluded, confirmed, cases)
+	bugs, err := triage.LoadEnvBugs(*bugsPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "환경 버그 파일: %q\n", err.Error())
+		return exitUsage
+	}
+	summary, err := weekly.Build(runs, excluded, confirmed, cases, bugs)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "집계하지 못함: %q\n", err.Error())
 		if errors.Is(err, weekly.ErrConfirmed) {

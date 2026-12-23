@@ -44,10 +44,14 @@ type Summary struct {
 	Guard                      Guard
 	ApprovedAgent, ApprovedAll int
 	Drafts                     int
+	EnvGroups                  []triage.EnvGroup // 이 주에 난 환경 버그
+	EnvUnlinked                []triage.EnvHit
+	EnvQuiet                   []triage.EnvBug // 고치지 않았고 이 주에는 나지 않은 버그
 }
 
 // Build는 그 주(c.Week)의 실행을 센다. excluded는 selection.json이 없는 폴더 수다.
-func Build(runs []triage.WeekRun, excluded int, c triage.Confirmed, cases []testcase.Case) (Summary, error) {
+func Build(runs []triage.WeekRun, excluded int, c triage.Confirmed, cases []testcase.Case,
+	bugs []triage.EnvBug) (Summary, error) {
 	s := Summary{
 		Week: c.Week, Excluded: excluded,
 		Verdicts: map[judge.Verdict]int{}, Guard: Guard{Codes: map[string]int{}},
@@ -57,6 +61,14 @@ func Build(runs []triage.WeekRun, excluded int, c triage.Confirmed, cases []test
 		return Summary{}, fmt.Errorf("%w: %w", ErrConfirmed, err)
 	}
 	s.Causes, s.Pending = causes, triage.Pending(runs, c)
+	if s.EnvGroups, s.EnvUnlinked, err = triage.GroupEnvironment(runs, c, bugs); err != nil {
+		return Summary{}, fmt.Errorf("%w: %w", ErrConfirmed, err)
+	}
+	for _, b := range bugs {
+		if b.FixedAt.IsZero() && !slices.ContainsFunc(s.EnvGroups, func(g triage.EnvGroup) bool { return g.Key == b.ID }) {
+			s.EnvQuiet = append(s.EnvQuiet, b)
+		}
+	}
 
 	counted := map[string]bool{} // seed가 아닌 실행
 	for _, r := range runs {

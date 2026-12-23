@@ -36,7 +36,7 @@ func guardFile(t *testing.T, r triage.WeekRun, content string) {
 func build(t *testing.T, c triage.Confirmed, runs ...triage.WeekRun) Summary {
 	t.Helper()
 	c.Week = week
-	s, err := Build(runs, 0, c, nil)
+	s, err := Build(runs, 0, c, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestBuild(t *testing.T) {
 		for _, content := range []string{"{", "{}", "null", `{"violations":null}`} {
 			r := run(t, "r1", runner.ModeApproved, judge.Pass)
 			guardFile(t, r, content)
-			if _, err := Build([]triage.WeekRun{r}, 0, triage.Confirmed{Week: week}, nil); err == nil {
+			if _, err := Build([]triage.WeekRun{r}, 0, triage.Confirmed{Week: week}, nil, nil); err == nil {
 				t.Errorf("%q를 받아들임", content)
 			}
 		}
@@ -115,7 +115,7 @@ func TestBuild(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(r.Dir, "assertguard.json"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Build([]triage.WeekRun{r}, 0, triage.Confirmed{Week: week}, nil); err == nil {
+		if _, err := Build([]triage.WeekRun{r}, 0, triage.Confirmed{Week: week}, nil, nil); err == nil {
 			t.Error("폴더인 assertguard.json을 받아들임")
 		}
 	})
@@ -124,14 +124,14 @@ func TestBuild(t *testing.T) {
 			run(t, "r1", "other", judge.Pass),
 			run(t, "r1", runner.ModeApproved, "passed"),
 		} {
-			if _, err := Build([]triage.WeekRun{r}, 0, triage.Confirmed{Week: week}, nil); err == nil {
+			if _, err := Build([]triage.WeekRun{r}, 0, triage.Confirmed{Week: week}, nil, nil); err == nil {
 				t.Errorf("%+v를 받아들임", r.Selection)
 			}
 		}
 	})
 	t.Run("unknown_failure", func(t *testing.T) {
 		c := triage.Confirmed{Week: week, Entries: []triage.Entry{{Run: "r9", TC: "demo-a", Cause: triage.Product}}}
-		if _, err := Build(nil, 0, c, nil); !errors.Is(err, ErrConfirmed) {
+		if _, err := Build(nil, 0, c, nil, nil); !errors.Is(err, ErrConfirmed) {
 			t.Errorf("err = %v", err)
 		}
 	})
@@ -141,7 +141,7 @@ func TestBuild(t *testing.T) {
 			{Audience: testcase.Human, Status: testcase.Approved},
 			{Audience: testcase.Agent, Status: testcase.Draft},
 			{Audience: testcase.Human, Status: testcase.Draft},
-		})
+		}, nil)
 		if err != nil || s.ApprovedAgent != 1 || s.ApprovedAll != 2 || s.Drafts != 2 || s.Excluded != 3 || s.Week != week {
 			t.Errorf("%+v, %v", s, err)
 		}

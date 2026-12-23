@@ -37,9 +37,11 @@ const usage = `사용법: uiqa report-check --run <실행 id>
        uiqa triage lint [--dir <폴더>]
        uiqa triage report --week <2026-W52> --runs <폴더> [--dir <폴더>]
        uiqa mutate --run <실행 id> [--expect <폴더>] [--doc <Markdown 파일>]
-       uiqa weekly --week <2026-W52> --runs <폴더> [--tc <폴더>] [--triage <파일>] [--out <파일>]
+       uiqa weekly --week <2026-W52> --runs <폴더> [--tc <폴더>] [--triage <파일>] [--env-bugs <파일>] [--out <파일>]
        uiqa issue-draft --run <실행 id> --tc <TC id> --container <소유자/저장소> --evidence-url <artifact URL>
-                   [--trace-url <URL>] [--evidence-ref <객체 ID>] [--situation <파일>]`
+                   [--trace-url <URL>] [--evidence-ref <객체 ID>] [--situation <파일>]
+       uiqa env-draft --week <2026-W52> --runs <폴더> --container <소유자/저장소> [--dir <폴더>]
+                   [--key <묶음> [--evidence-ref <객체 ID>] [--situation <파일>]]`
 
 var runIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
@@ -81,6 +83,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return weeklyCommand(ctx, args[1:], stdout, stderr)
 		case "issue-draft":
 			return issueDraftCommand(ctx, args[1:], stdout, stderr)
+		case "env-draft":
+			return envDraftCommand(ctx, args[1:], stdout, stderr)
 		}
 	}
 	return usageError(stderr)

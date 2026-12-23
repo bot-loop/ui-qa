@@ -129,6 +129,9 @@ func (r *WeekRun) load() error {
 		if !slices.Contains(Causes, f.Candidate) {
 			return fmt.Errorf("triage.json의 모르는 후보: %q", f.Candidate)
 		}
+		if f.Symptom != "" && !slices.Contains(Symptoms, f.Symptom) {
+			return fmt.Errorf("triage.json의 모르는 증상: %q", f.Symptom)
+		}
 		candidates[f.TC] = f
 	}
 

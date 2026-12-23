@@ -97,6 +97,8 @@ func Markdown(s Summary) string {
 		}
 	}
 
+	environment(&b, s)
+
 	line("\n## TC\n")
 	line("- 보고를 만든 때의 `tc/` 기준")
 	line("")
@@ -105,4 +107,49 @@ func Markdown(s Summary) string {
 	line("| 에이전트 TC 비율(approved 가운데 agent) | %s |", ratio(s.ApprovedAgent, s.ApprovedAll))
 	line("| draft TC | %d |", s.Drafts)
 	return b.String()
+}
+
+// environment는 환경 버그를 적는다. 확정 전인 실패도 넣어 환경 문제가 확정을 기다리는 동안 숨지 않게 한다.
+func environment(b *strings.Builder, s Summary) {
+	line := func(format string, args ...any) { fmt.Fprintf(b, format+"\n", args...) }
+	line("\n## 환경 버그\n")
+	line("- 환경 탓으로 확정했거나 환경 규칙이 맞은 실패를 버그별로 묶음. 등록하지 않은 것은 같은 증상으로 묶음")
+	line("- 버그도 증상도 몰라 묶지 못한 실패 %d건", len(s.EnvUnlinked))
+	if len(s.EnvGroups)+len(s.EnvQuiet) == 0 {
+		return
+	}
+	line("")
+	line("| 버그 | 상태 | 횟수(확정) | TC 수 | 처음 | 마지막 | 이슈 |")
+	line("|---|---|---|---|---|---|---|")
+	issue := func(url string) string {
+		if url == "" {
+			return "없음"
+		}
+		return "<" + url + ">"
+	}
+	for _, g := range s.EnvGroups {
+		confirmed := 0
+		for _, h := range g.Hits {
+			if h.Confirmed {
+				confirmed++
+			}
+		}
+		state, link := "등록 안 됨", ""
+		if g.Bug != nil {
+			link = g.Bug.Issue
+			switch n := g.AfterFix(); {
+			case g.Bug.FixedAt.IsZero():
+				state = "고치지 않음"
+			case n > 0:
+				state = fmt.Sprintf("고친 뒤 다시 남(%d번)", n)
+			default:
+				state = "고침(고치기 전에 남)"
+			}
+		}
+		line("| %s | %s | %d (%d) | %d | %s | %s | %s |", cell(g.Key), state, len(g.Hits), confirmed, len(g.TCs()),
+			g.First().UTC().Format("2006-01-02 15:04"), g.Last().UTC().Format("2006-01-02 15:04"), issue(link))
+	}
+	for _, q := range s.EnvQuiet {
+		line("| %s | 고치지 않음 | 0 (0) | 0 | - | - | %s |", cell(q.ID), issue(q.Issue))
+	}
 }

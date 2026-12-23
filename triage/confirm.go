@@ -32,6 +32,7 @@ type Entry struct {
 	Run, TC string
 	Cause   Cause
 	Note    string
+	Bug     string // 등록한 환경 버그의 id. 없으면 ""
 }
 
 type fileConfirmed struct {
@@ -42,6 +43,7 @@ type fileConfirmed struct {
 		TC    string `yaml:"tc"`
 		Cause Cause  `yaml:"cause"`
 		Note  string `yaml:"note"`
+		Bug   string `yaml:"bug"`
 	} `yaml:"confirmed"`
 }
 
@@ -91,6 +93,8 @@ func parseConfirmed(data []byte, name string) (Confirmed, error) {
 		case strings.TrimSpace(e.Note) == "" || utf8.RuneCountInString(e.Note) > maxNote ||
 			strings.ContainsFunc(e.Note, unicode.IsControl):
 			problem = "note는 한 줄 1~200자"
+		case e.Bug != "" && (e.Cause != Environment || !bugIDPattern.MatchString(e.Bug)):
+			problem = "bug는 cause가 environment일 때만 쓰는 등록한 버그의 id"
 		case seen[key]:
 			problem = "같은 run과 tc가 반복됨"
 		}
@@ -98,7 +102,7 @@ func parseConfirmed(data []byte, name string) (Confirmed, error) {
 			return Confirmed{}, fmt.Errorf("confirmed[%d]: %s", i, problem)
 		}
 		seen[key] = true
-		c.Entries = append(c.Entries, Entry{e.Run, e.TC, e.Cause, e.Note})
+		c.Entries = append(c.Entries, Entry{e.Run, e.TC, e.Cause, e.Note, e.Bug})
 	}
 	return c, nil
 }

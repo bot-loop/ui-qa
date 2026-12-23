@@ -1,0 +1,4 @@
+version: 1
+bugs:
+  - {id: runner-stopped, note: 러너가 도중에 멈춤}
+  - {id: shop-start, symptom: connection_refused, issue: "https://github.com/example-org/shop/issues/3", note: 준비되기 전에 요청함}

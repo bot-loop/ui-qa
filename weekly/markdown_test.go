@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bot-loop/ui-qa/testcase"
 	"github.com/bot-loop/ui-qa/triage"
@@ -23,7 +24,11 @@ func TestMarkdownGolden(t *testing.T) {
 	if err != nil || len(problems) > 0 {
 		t.Fatal(problems, err)
 	}
-	s, err := Build(runs, excluded, confirmed, cases)
+	bugs, err := triage.LoadEnvBugs("testdata/environment.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Build(runs, excluded, confirmed, cases, bugs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,6 +51,23 @@ func TestMarkdown(t *testing.T) {
 		}
 		if strings.Contains(got, "NaN") || strings.Contains(got, "Inf") {
 			t.Error(got)
+		}
+	})
+	t.Run("environment", func(t *testing.T) {
+		at := time.Date(2026, 12, 8, 1, 0, 0, 0, time.UTC)
+		hits := []triage.EnvHit{{Run: "r1", TC: "demo-a", At: at}, {Run: "r2", TC: "demo-a", At: at.Add(2 * time.Hour), Confirmed: true}}
+		fixed := func(d time.Duration) *triage.EnvBug { return &triage.EnvBug{ID: "b", FixedAt: at.Add(d)} }
+		got := Markdown(Summary{Week: week, EnvUnlinked: hits[:1], EnvGroups: []triage.EnvGroup{
+			{Key: "dns", Hits: hits}, {Key: "again", Bug: fixed(time.Hour), Hits: hits}, {Key: "done", Bug: fixed(3 * time.Hour), Hits: hits},
+		}})
+		const rest = " | 2 (1) | 1 | 2026-12-08 01:00 | 2026-12-08 03:00 | 없음 |\n"
+		for _, want := range []string{
+			"묶지 못한 실패 1건", "<code>dns</code> | 등록 안 됨" + rest,
+			"<code>again</code> | 고친 뒤 다시 남(1번)" + rest, "<code>done</code> | 고침(고치기 전에 남)" + rest,
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%q가 없음:\n%s", want, got)
+			}
 		}
 	})
 	t.Run("note_escaped", func(t *testing.T) {
