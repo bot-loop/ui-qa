@@ -83,21 +83,25 @@ func TestBindsString(t *testing.T) {
 
 func TestImportsFixtures(t *testing.T) {
 	for _, c := range []struct {
-		name, from string
-		want       bool
+		name, names, from string
+		want              bool
 	}{
-		{"e2e/tests/a.spec.ts", "./fixtures", true},
-		{"e2e/tests/cart/a.spec.ts", "../fixtures", true},
-		{"e2e/tests/a.spec.ts", "../fixtures", false},
-		{"e2e/tests/cart/a.spec.ts", "./fixtures", false},
-		{"e2e/tests/a.spec.ts", "fixtures", false}, // 상대 경로가 아니면 패키지 이름이다
+		{"e2e/tests/a.spec.ts", "expect", "./fixtures", true},
+		{"e2e/tests/cart/a.spec.ts", "expect", "../fixtures", true},
+		{"e2e/tests/a.spec.ts", "expect", "../fixtures", false},
+		{"e2e/tests/cart/a.spec.ts", "expect", "./fixtures", false},
+		{"e2e/tests/a.spec.ts", "expect", "fixtures", false}, // 상대 경로가 아니면 패키지 이름이다
+		{"e2e/tests/a.spec.ts", "expect, test", "./fixtures", true},
+		{"e2e/tests/a.spec.ts", "noop as expect", "./fixtures", false},
+		{"e2e/tests/a.spec.ts", "test, noop as expect", "./fixtures", false},
+		{"e2e/tests/a.spec.ts", "expect as check, test", "./fixtures", false},
 	} {
-		s, err := scan([]byte("import { expect } from '" + c.from + "';"))
+		s, err := scan([]byte("import { " + c.names + " } from '" + c.from + "';"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := s.importsFixtures(c.name, s.stmts[0]); got != c.want {
-			t.Errorf("%s의 %q: %v, want %v", c.name, c.from, got, c.want)
+			t.Errorf("%s의 { %s } from %q: %v, want %v", c.name, c.names, c.from, got, c.want)
 		}
 	}
 }
