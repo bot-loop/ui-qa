@@ -1,0 +1,10 @@
+{
+  "violations": [
+    "config_changed e2e/npm-shrinkwrap.json:1"
+  ],
+  "selectors": [],
+  "review": [],
+  "repair": [
+    "outside_repair e2e/npm-shrinkwrap.json:1"
+  ]
+}

@@ -27,6 +27,15 @@ const (
 	configFile = "e2e/playwright.config.ts"
 	// Playwright는 이 파일의 compilerOptions.paths로 '@playwright/test'를 다른 파일로 바꿔 읽는다.
 	tsconfigFile = "e2e/tsconfig.json"
+	// 아래 파일은 npm ci가 '@playwright/test' 자리에 무엇을 설치할지, Node가 그 이름을 무엇으로 풀지 정한다.
+	packageFile = "e2e/package.json"
+	lockFile    = "e2e/package-lock.json"
+	// npm은 package-lock.json보다 이 파일을 먼저 읽는다.
+	shrinkwrapFile = "e2e/npm-shrinkwrap.json"
+	// node-options와 script-shell은 npx playwright보다 먼저 다른 코드를 실행한다.
+	npmrcFile = "e2e/.npmrc"
+	// workspaces에 e2e를 넣으면 e2e/에서 실행한 npm ci가 루트의 잠금 파일로 설치한다.
+	rootPackageFile = "package.json"
 )
 
 func protected(name string) bool {
@@ -34,7 +43,11 @@ func protected(name string) bool {
 }
 
 func isConfig(name string) bool {
-	return name == configFile || name == tsconfigFile
+	switch name {
+	case configFile, tsconfigFile, packageFile, lockFile, shrinkwrapFile, npmrcFile, rootPackageFile:
+		return true
+	}
+	return false
 }
 
 // gitCommand는 사용자·시스템 설정과 replace ref의 영향을 받지 않는 git 명령을 만든다.
@@ -91,13 +104,14 @@ func LoadCommit(ctx context.Context, repoDir, commit string) (Files, error) {
 	return loadTree(ctx, repoDir, commit, "e2e")
 }
 
-// loadTree는 커밋의 dir 아래 파일 전체를 읽는다.
-func loadTree(ctx context.Context, repoDir, commit, dir string) (Files, error) {
+// loadTree는 커밋에서 paths의 파일과 폴더 아래 파일 전체를 읽는다.
+func loadTree(ctx context.Context, repoDir, commit string, paths ...string) (Files, error) {
 	hash, err := resolveCommit(ctx, repoDir, commit)
 	if err != nil {
 		return nil, err
 	}
-	out, err := git(ctx, repoDir, nil, "ls-tree", "-r", "-z", "--full-tree", hash, "--", dir)
+	args := append([]string{"ls-tree", "-r", "-z", "--full-tree", hash, "--"}, paths...)
+	out, err := git(ctx, repoDir, nil, args...)
 	if err != nil {
 		return nil, err
 	}

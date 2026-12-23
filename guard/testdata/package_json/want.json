@@ -1,5 +1,7 @@
 {
-  "violations": [],
+  "violations": [
+    "config_changed e2e/package.json:1"
+  ],
   "selectors": [],
   "review": [],
   "repair": [

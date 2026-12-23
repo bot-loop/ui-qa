@@ -21,6 +21,7 @@
 4. `go run ./cmd/uiqa agentdefs --dir e2e`
 5. 문구가 바뀌어 4가 실패하면 새 healer 정의를 읽고 `agentdef/healer.go`의 표를 고침. `agentdef/testdata/`의 생성 원본도 새 버전으로 바꿈
 6. `git diff e2e/`로 planner와 generator의 도구 목록 변화를 읽고 `go test ./...`
+7. PR에서 `assertguard`가 `package.json`과 `package-lock.json`의 변경을 `config_changed` 위반으로 냄. README 「승인 절차」대로 승인을 받음
 
 ## 제한을 거는 곳
 

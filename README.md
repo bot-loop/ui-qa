@@ -327,7 +327,7 @@ go run ./cmd/uiqa mutate --run <실행 id> [--expect e2e/expect] [--doc <Markdow
 go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 ```
 
-- merge-base와 head의 파일 내용을 비교. 보호 경로는 `e2e/tests/**`, `e2e/expect/**`, `e2e/playwright.config.ts`, `e2e/tsconfig.json`. `tc/**`는 승인 상태를 검사(`tc/README.md`는 제외)
+- merge-base와 head의 파일 내용을 비교. 보호 경로는 `e2e/tests/**`, `e2e/expect/**`, `e2e/playwright.config.ts`, `e2e/tsconfig.json`, npm 설정 파일(`e2e/package.json`, `e2e/package-lock.json`, `e2e/npm-shrinkwrap.json`, `e2e/.npmrc`, 저장소 루트의 `package.json`). `tc/**`는 승인 상태를 검사(`tc/README.md`는 제외)
 - 결과 JSON(`violations`, `selectors`, `review`)은 stdout, `--json`을 주면 파일. 위반 요약은 stderr
 - 종료 코드: 0 통과, 1 위반, 2 인자 오류, 3 확인 실패(git 실패, 없는 커밋, 심볼릭 링크, 서브모듈), 4 결과 저장 실패
 - CI `e2e` job은 PR 실행에서 `check` 결과를 증거 artifact에 남김(주간 보고의 집계 자료). 병합을 막지 않음
@@ -338,7 +338,7 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 |---|---|---|
 | `expectation_changed` | `e2e/expect/` 아래 추가, 수정, 삭제 | 위반 |
 | `file_removed` | 보호 경로의 파일 삭제(이름 바꾸기 포함) | 위반 |
-| `config_changed` | `e2e/playwright.config.ts`, `e2e/tsconfig.json` 추가, 수정 | 위반 |
+| `config_changed` | `e2e/playwright.config.ts`, `e2e/tsconfig.json`, npm 설정 파일의 추가, 수정. 의존성 버전만 올려도 위반 | 위반 |
 | `helper_changed` | `e2e/tests/`에서 `.spec.ts`가 아닌 파일의 추가, 수정. `fixtures.js`, `tsconfig.json`, `node_modules` 같은 새 파일은 `./fixtures`나 `@playwright/test`를 가림 | 위반 |
 | `assertion_changed` | 단언 문장의 줄을 지우거나 바꿈, 단언 문장 안에 줄을 넣음. 주석 처리 포함 | 위반 |
 | `soft_assertion` | 새 줄의 `expect.soft`, `expect.configure` | 위반 |
@@ -354,7 +354,7 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 
 - 수리 검사(`guard.CheckRepair`)는 기존 `.spec.ts`의 `action_selector`만 통과. `added`, `other`는 위반, 그 밖의 파일 변경은 `outside_repair`
 - 어휘 수준의 검사. 계산된 이름(`test[name]`)으로 만든 skip, `return`이나 조건문으로 단언을 건너뛰는 새 줄은 `added`·`other`로만 보이므로 `review`를 사람이 읽음
-- `e2e/package.json`과 `package-lock.json`은 보호 경로가 아님. 패키지 이름이나 의존성을 바꿔 `@playwright/test`를 가리는 변경은 diff 리뷰로만 봄
+- npm 설정 파일은 내용을 해석하지 않고 변경 전체를 위반으로 봄. 의존성을 갱신하는 PR도 아래 「승인 절차」의 대상
 
 ### 승인 절차
 
@@ -421,7 +421,7 @@ go test -race ./...
 - 확인한 것(heal 재실행 대상): 선택자만 바꾸는 가짜 런처와 실제 Playwright 1.66.1로 `uiqa heal` 실행. 제목의 대소문자나 태그만 다른 테스트가 있으면 아무 테스트도 실행하지 않고 3, 없으면 `proposed`(macOS arm64, 저장소 밖 임시 스크립트)
 - 못 한 것(healer): 실제 모델의 healer 실행, bot-guard 샌드박스 안 실행(bot-guard#15), `uiqa heal`을 실제 런처와 이어 끝까지 돌리기
 - 확인한 것: 데모 API 응답과 로그 형식(`go test -race ./...`, macOS arm64와 CI ubuntu), Chromium에서 담기, 장바구니, 주문 제출 흐름(저장소 밖 임시 스크립트로 한 번)
-- 확인한 것(단언 보호): `guard/testdata/`의 사례와 git 저장소 테스트(`go test -race ./...`, macOS arm64), seed 테스트 사본의 단언 삭제가 위반으로 나옴
+- 확인한 것(단언 보호): `guard/testdata/`의 사례와 git 저장소 테스트(`go test -race ./...`, macOS arm64), seed 테스트 사본의 단언 삭제가 위반으로 나옴. 저장소 밖 사본에서 npm 설정 파일로 `@playwright/test`를 가리면 틀린 seed 단언이 통과하고(Playwright 1.66.1, npm 11.19.0) `check`는 `config_changed`로 1(#55)
 - `/`를 정하지 못하는 자리: 값 뒤의 줄 첫머리, `>`, 점 없는 `of`, `as` 뒤의 예약어 타입, 같은 줄의 `}` 다음. 같은 줄로 옮기거나 괄호로 감싸면 읽힘
 - 확인한 것(승인 확인): `httptest`로 흉내 낸 API 응답(`go test -race ./...`, macOS arm64)
 - 못 한 것(승인 확인): 실제 PR에서의 `gate` 실행, `contents: read` 토큰으로 PR·라벨 이벤트·저장소 활동 읽기, 필수 검사와 Code Owners 설정

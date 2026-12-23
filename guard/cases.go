@@ -15,17 +15,17 @@ func LoadCases(ctx context.Context, repoDir, commit string) (Files, error) {
 	return loadTree(ctx, repoDir, commit, "tc")
 }
 
-// CheckCommits는 merge-base와 head의 e2e/와 tc/를 검사한다.
+// CheckCommits는 merge-base와 head의 e2e/, 루트 package.json, tc/를 검사한다.
 func CheckCommits(ctx context.Context, repoDir, base, head string) (Report, error) {
 	from, err := MergeBase(ctx, repoDir, base, head)
 	if err != nil {
 		return Report{}, err
 	}
-	before, err := LoadCommit(ctx, repoDir, from)
+	before, err := loadTree(ctx, repoDir, from, "e2e", rootPackageFile)
 	if err != nil {
 		return Report{}, err
 	}
-	after, err := LoadCommit(ctx, repoDir, head)
+	after, err := loadTree(ctx, repoDir, head, "e2e", rootPackageFile)
 	if err != nil {
 		return Report{}, err
 	}
