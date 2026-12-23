@@ -225,13 +225,30 @@ func splitE2EJob(t *testing.T, ci string) (top, job string) {
 	return top, job
 }
 
+const (
+	bannedToken = "github.token"
+	bannedWhole = "속성 이름 없는 github"
+)
+
+// githubRead는 github과 바로 뒤의 속성 이름을 찾는다. 이름과 점 사이의 공백은 표현식에서 뜻이 없다.
+var githubRead = regexp.MustCompile(`\bgithub\b(?:\s*\.\s*([\w-]+))?`)
+
 // bannedInE2E는 e2e job에 두지 않는 문구 가운데 workflow에 있는 것을 돌려준다.
 // 표현식의 이름은 대소문자를 가리지 않고 secrets['X'], toJSON(secrets)로도 읽을 수 있어 단어 전체를 찾는다.
+// github은 token이 아닌 속성을 이름으로 읽을 때만 허용한다.
+// github['token'], toJSON(github), github.*는 token을 이름으로 쓰지 않고도 토큰을 읽는다.
 func bannedInE2E(workflow string) []string {
+	workflow = strings.ToLower(workflow)
 	var found []string
-	for _, banned := range []string{"secrets", "github.token"} {
-		if strings.Contains(strings.ToLower(workflow), banned) {
-			found = append(found, banned)
+	if strings.Contains(workflow, "secrets") {
+		found = append(found, "secrets")
+	}
+	for _, m := range githubRead.FindAllStringSubmatch(workflow, -1) {
+		switch m[1] {
+		case "":
+			found = append(found, bannedWhole)
+		case "token":
+			found = append(found, bannedToken)
 		}
 	}
 	return found
@@ -264,7 +281,18 @@ func TestE2EJobRejectsSecretForms(t *testing.T) {
 		{"재사용 워크플로", inJob, "\n    secrets: inherit", "secrets"},
 		{"두 칸 주석 뒤", inJob, "\n  # 메모\n    if: ${{ secrets['X'] }}", "secrets"},
 		{"최상위 env", atTop, "\nenv:\n  X: ${{ toJSON(secrets) }}", "secrets"},
-		{"GITHUB_TOKEN", inJob, "\n    if: ${{ GitHub.Token }}", "github.token"},
+		{"GITHUB_TOKEN", inJob, "\n    if: ${{ GitHub.Token }}", bannedToken},
+		{"github 점 공백", inJob, "\n    if: ${{ github . token }}", bannedToken},
+		{"github 대괄호", inJob, "\n    if: ${{ github['token'] }}", bannedWhole},
+		{"github 대괄호 공백", inJob, "\n    if: ${{ github [ 'token' ] }}", bannedWhole},
+		{"github 대괄호 대문자", inJob, "\n    if: ${{ GitHub['TOKEN'] }}", bannedWhole},
+		{"github 대괄호 계산식", inJob, "\n    if: ${{ github[format('to{0}', 'ken')] }}", bannedWhole},
+		{"github toJSON", inJob, "\n    if: ${{ toJSON(github) }}", bannedWhole},
+		{"github toJSON 공백", inJob, "\n    if: ${{ tojson( github ) }}", bannedWhole},
+		{"github 필터", inJob, "\n    if: ${{ join(github.*) }}", bannedWhole},
+		{"github 괄호 없는 if", inJob, "\n    if: contains(toJSON(github), 'x')", bannedWhole},
+		{"최상위 env의 github 대괄호", atTop, "\nenv:\n  X: ${{ github['token'] }}", bannedWhole},
+		{"최상위 env의 github toJSON", atTop, "\nenv:\n  X: ${{ toJSON(github) }}", bannedWhole},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if n := strings.Count(ci, tc.anchor); n != 1 {
