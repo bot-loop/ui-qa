@@ -288,9 +288,10 @@ go run ./cmd/uiqa issue-draft --run <실행 id> --tc <TC id> --container <소유
 - 대상은 `mode`가 `approved`인 실행에서 판정이 `fail`인 TC
 - 결과는 `out/<실행 id>/_issue/<TC id>/`의 `issue.json`, `body.md`. 사람은 상황 설명(`--situation`, 8KiB까지)만 씀
 - `--evidence-url`은 `https://github.com/<소유자>/<저장소>/actions/runs/<숫자>/artifacts/<숫자>`, `--trace-url`은 IP 주소와 `localhost`가 아닌 `https` 주소. 둘 다 사용자 정보, 질의 문자열, `#` 없음
+- 재현 명령에 들어가는 `selection.json`의 커밋은 40자나 64자 해시, 파일은 `e2e/tests` 기준 `.spec.ts` 경로(영문, 숫자, `.`, `_`, `-`, `/`)만 허용함. 커밋이 비어 있으면 `git checkout` 줄을 뺌
 - 제목, 본문, 링크에 로컬 경로, 토큰 모양, 이메일 주소가 있으면 파일을 만들지 않고 규칙 이름만 출력함
 - `--evidence-ref`나 상황 글이 없으면 `issue.json`의 `missing`에 남고, 남은 것이 있는 초안은 `issuedraft.Submit`이 게시를 거부함
-- 종료 코드: 0 초안을 만듦, 2 인자·링크 오류, 대상이 아닌 TC, TC 파일 변경, 3 실행 자료 없음이나 넣을 수 없는 값, 4 폴더가 이미 있음, 쓰기 실패, 본문 65536바이트 초과
+- 종료 코드: 0 초안을 만듦, 2 인자·링크 오류, 커밋·파일 값의 형식 오류, 대상이 아닌 TC, TC 파일 변경, 3 실행 자료 없음이나 넣을 수 없는 값, 4 폴더가 이미 있음, 쓰기 실패, 본문 65536바이트 초과
 
 ### 추가 질문 수 기록
 

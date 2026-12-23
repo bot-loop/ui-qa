@@ -134,6 +134,9 @@ func TestIssueDraftCommandExitCodes(t *testing.T) {
 		"not_in_results": {replace(run+"results.json", `"tc": "demo-order"`, `"tc": "demo-cart"`), exitUsage},
 		"passed":         {replace(run+"results.json", `"verdict": "fail"`, `"verdict": "pass"`), exitUsage},
 
+		"commit_command": {replace(run+"selection.json", "0123456789abcdef0123456789abcdef01234567", "x; echo y"), exitUsage},
+		"file_command":   {replace(run+"selection.json", `"order.spec.ts"`, `"a.spec.ts && echo y"`), exitUsage},
+
 		"no_selection":   {remove(run + "selection.json"), exitUndecidable},
 		"other_run":      {replace(run+"selection.json", `"1234567890-1"`, `"other"`), exitUndecidable},
 		"no_results":     {remove(run + "results.json"), exitUndecidable},
