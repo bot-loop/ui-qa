@@ -16,6 +16,7 @@ import (
 	"github.com/bot-loop/ui-qa/issuedraft"
 	"github.com/bot-loop/ui-qa/judge"
 	"github.com/bot-loop/ui-qa/report"
+	"github.com/bot-loop/ui-qa/runner"
 	"github.com/bot-loop/ui-qa/testcase"
 	"github.com/bot-loop/ui-qa/triage"
 )
@@ -85,6 +86,10 @@ func loadIssueInput(in *issuedraft.Input, runID, tc string) error {
 	}
 	if in.Selection.RunID != runID {
 		return errors.New("selection.json의 run_id가 다름")
+	}
+	// 다시 실행과 seed에는 증거 manifest가 없어, 대상이 아닌 실행은 다른 자료를 읽기 전에 거부한다.
+	if in.Selection.Mode != runner.ModeApproved {
+		return fmt.Errorf("%w: approved 실행이 아님", issuedraft.ErrInput)
 	}
 
 	results, err := loadResults(runID)

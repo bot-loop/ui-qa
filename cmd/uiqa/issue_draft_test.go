@@ -117,6 +117,31 @@ func TestIssueDraftCommandExisting(t *testing.T) {
 	}
 }
 
+// 다시 실행과 seed의 실행 폴더에는 증거 manifest와 보고서가 없을 수 있다. 읽지 못함(3)이 아니라 대상 아님(2)이다.
+func TestIssueDraftCommandNotApproved(t *testing.T) {
+	for _, mode := range []string{"rerun", "seed"} {
+		t.Run(mode, func(t *testing.T) {
+			draftRun(t)
+			selection := readFile(t, "out/1234567890-1/selection.json")
+			for _, r := range [][2]string{{`"1234567890-1"`, `"f1-r1"`}, {`"approved"`, `"` + mode + `"`}} {
+				if !strings.Contains(selection, r[0]) {
+					t.Fatalf("selection.json에 %s가 없음", r[0])
+				}
+				selection = strings.Replace(selection, r[0], r[1], 1)
+			}
+			writeFile(t, "out/f1-r1/selection.json", selection)
+			code, _, stderr := exec("issue-draft", "--run", "f1-r1", "--tc", "demo-order", "--container", "example-org/shop",
+				"--evidence-url", "https://github.com/example-org/shop/actions/runs/1/artifacts/2")
+			if code != exitUsage || !strings.Contains(stderr, "approved 실행이 아님") {
+				t.Errorf("종료 코드 %d: %s", code, stderr)
+			}
+			if _, err := os.Stat("out/f1-r1/_issue"); !os.IsNotExist(err) {
+				t.Errorf("초안 폴더가 생김: %v", err)
+			}
+		})
+	}
+}
+
 func TestIssueDraftCommandExitCodes(t *testing.T) {
 	const run = "out/1234567890-1/"
 	replace := func(path, old, new string) func(*testing.T) {
