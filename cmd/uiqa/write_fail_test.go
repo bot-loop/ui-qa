@@ -74,3 +74,42 @@ func TestMutateCommandWriteFailure(t *testing.T) {
 	}
 	noOutput(t, "out/r1/mutation.json")
 }
+
+func TestMutateCommandDocWriteFailure(t *testing.T) {
+	// 뒤집은 것이 없으면 mutation.json이 문서보다 작아, 그 사이의 상한에서 문서 쓰기만 실패한다.
+	judgeRun(t, openLine)
+	mutateDoc := func() (int, string) {
+		code, _, stderr := exec("mutate", "--run", "r1", "--doc", "mutation.md")
+		return code, stderr
+	}
+	if code, stderr := mutateDoc(); code != exitUndecidable {
+		t.Fatalf("상한 없이: 종료 코드 %d: %s", code, stderr)
+	}
+	size := func(path string) int64 {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Size()
+	}
+	limit, docSize := size("out/r1/mutation.json"), size("mutation.md")
+	if docSize <= limit {
+		t.Fatalf("문서 %d바이트가 mutation.json %d바이트보다 크지 않음", docSize, limit)
+	}
+	for _, path := range []string{"out/r1/mutation.json", "mutation.md"} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var code int
+	var stderr string
+	limitFileSize(t, uint64(limit), func() { code, stderr = mutateDoc() })
+	if code != exitStore {
+		t.Fatalf("종료 코드 %d: %s", code, stderr)
+	}
+	if got := size("out/r1/mutation.json"); got != limit {
+		t.Errorf("mutation.json %d바이트, 기대 %d", got, limit)
+	}
+	noOutput(t, "mutation.md")
+}

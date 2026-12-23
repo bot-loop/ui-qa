@@ -96,7 +96,7 @@ func TestJudgeCommandNeedsCheck(t *testing.T) {
 	if run.RunID != "r1" || len(run.Results) != 1 || run.Results[0].Verdict != judge.NeedsCheck {
 		t.Errorf("results.json = %+v", run)
 	}
-	left, err := filepath.Glob("out/r1/.results-*")
+	left, err := filepath.Glob("out/r1/.new-*")
 	if err != nil || len(left) != 0 {
 		t.Errorf("임시 파일이 남음: %v %v", left, err)
 	}
