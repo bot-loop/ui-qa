@@ -343,7 +343,7 @@ go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 | `assertion_changed` | 단언 문장의 줄을 지우거나 바꿈, 단언 문장 안에 줄을 넣음. 주석 처리 포함 | 위반 |
 | `soft_assertion` | 새 줄의 `expect.soft`, `expect.configure` | 위반 |
 | `disabled_test` | 새 줄의 `skip`, `fixme`, `only`, `fail`. 주석을 풀어 살아난 줄 포함 | 위반 |
-| `expect_binding` | `expect`나 `test`를 묶는 줄의 변경. import·export의 문자열 이름(`'expect'`, 이스케이프가 든 이름) 포함. 새 파일이 `e2e/tests/fixtures`에서 가져오는 import는 허용 | 위반 |
+| `expect_binding` | `expect`나 `test`를 묶는 줄의 변경. import·export의 문자열 이름(`'expect'`, 이스케이프가 든 이름) 포함. 새 파일이 `e2e/tests/fixtures`에서 이름 그대로 가져오는 import는 허용, `as`로 이름을 바꾸면 위반 | 위반 |
 | `assertion_selector` | 행동 문장이 아닌 곳의 선택자 변경, 검증에 쓰는 이름의 선언이나 대입 변경(값 포함) | 위반 |
 | `unreadable` | 토큰으로 나누지 못함. HTML 주석 표기, 식별자 이스케이프, `/`가 나눗셈인지 정하지 못하는 자리 포함. TC는 앞이나 뒤의 `status`를 읽지 못함, `*.yaml`이 아닌 파일 | 위반 |
 | `case_approved` | `tc/` 파일의 추가, 수정, 삭제에서 앞이나 뒤가 `status: approved` | 위반 |
