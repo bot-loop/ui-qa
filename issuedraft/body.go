@@ -136,7 +136,8 @@ func body(in Input) string {
 		line("- trace: <https://trace.playwright.dev/?trace=%s>", url.QueryEscape(in.TraceURL))
 	case slices.Contains(in.Files, "trace.zip"):
 		line("- trace: artifact를 받아 푼 폴더에서 아래 명령\n")
-		b.WriteString(block("npx playwright show-trace " + in.Case.ID + "/trace.zip"))
+		// 목록 항목의 본문은 두 칸 안쪽이라 코드 블록은 두 칸을 더 들인다.
+		b.WriteString("  " + block("npx playwright show-trace "+in.Case.ID+"/trace.zip"))
 	default:
 		line("- trace: 파일이 없음")
 	}

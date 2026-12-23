@@ -119,6 +119,11 @@ go run ./cmd/uiqa draft --spec specs/<name>.md --response <파일> --bot-version
 - 커밋과 PR은 사람이 함. 인용이 문서에 있어도 단계가 그 뜻과 맞는지는 사람이 확인함
 - 종료 코드: 0 초안을 만듦, 2 인자 오류·문서 형식이나 64KiB 초과, 3 응답을 쓸 수 없음·`tc/`를 읽지 못함, 4 파일이나 span 쓰기 실패(이번에 만든 TC 파일은 지움)
 
+## 결과 파일 쓰기
+
+- `results.json`, `triage.json`, `selection.json`, `mutation.json`, `--doc` 파일, 주간 보고는 같은 폴더의 임시 파일(`.new-*`)에 쓴 뒤 옮김. 쓰기가 실패하면 대상 파일이 남지 않고 있는 파일은 덮지 않음
+- 옮길 때 하드 링크를 씀. 하드 링크가 안 되는 파일 시스템에서는 쓰기 실패
+
 ## 서버 로그 판정
 
 ```sh
@@ -310,6 +315,7 @@ go run ./cmd/uiqa mutate --run <실행 id> [--expect e2e/expect] [--doc <Markdow
 - 원래 기대값으로 `pass`인 TC만 잼. 나머지는 「재지 않은 TC」
 - 값 하나씩 뒤집음: 이벤트의 메서드·경로·상태·이름, `ordered: true`의 이웃한 두 이벤트 순서, 기준 화면의 색 반전과 단색 채우기
 - `detected`(판정 `fail`), `survived`(`pass`나 `needs_check`, 약한 기대값), `undecidable`
+- `--doc` 경로에 무언가 있거나 경로를 확인할 수 없으면 `mutation.json`도 쓰지 않음. 상위 폴더가 없는 경우는 `mutation.json`을 쓴 뒤 4
 - 결과는 `out/<실행 id>/mutation.json`. 뒤집은 값은 메모리에만 있고 기대값 파일은 고치지 않음
 - 살아남은 것은 `::warning::`으로 보고만 함. 고치는 일은 사람이 함
 - 종료 코드: 0, 2 인자나 기대값 오류, 3 보고서·로그를 읽지 못함, 재지 못한 TC가 있음, 뒤집은 것이 0개, 4 `mutation.json`이나 `--doc` 파일이 이미 있음, 쓰기 실패
@@ -433,10 +439,10 @@ go test -race ./...
 - 확인한 것(TC 선택): 가짜 `npx`와 fixture로 검사·선택·종료 코드(`go test -race ./...`, macOS arm64), 승인된 TC가 0개인 저장소에서 `uiqa run --seed-when-empty`가 실제 Playwright로 seed만 실행, 저장소 밖 사본에서 describe·태그·정규식 문자가 든 제목의 승인 TC를 실제로 골라 실행, 이름 없는 describe 안의 승인 TC도 골라 실행(macOS arm64, #46)
 - 못 한 것(TC 선택): 승인된 TC의 CI 실행(#14 뒤). 「단언 보호」 워크플로(#4)가 없어 `case_approved`는 PR에서 자동으로 돌지 않음
 - 확인한 것(실패 분류): `report/testdata/errors.json`(실제 Playwright 1.66.1 실패 보고서)의 후보, fixture로 확정 파일 검사와 주간 분포(`go test -race ./...`, macOS arm64). 저장소 밖 사본에서 seed 제목 단언을 틀리게 바꿔 `run`, `judge`, `rerun`, `triage classify`를 돌리면 `demo-open`이 `unclassified`, 다시 실행은 `fail`
-- 못 한 것(실패 분류): 후보가 맞는 비율(확정이 쌓여야 비교 가능), ubuntu 러너의 오류 문구, 실패가 있는 CI 실행의 다시 실행과 두 번째 `record`, `gh run download`가 만드는 폴더 모양
+- 못 한 것(실패 분류): 후보가 맞는 비율(확정이 쌓여야 비교 가능), ubuntu 러너의 오류 문구, 실패가 있는 CI 실행의 다시 실행과 두 번째 `record`
 - 확인한 것(기대값 뒤집기): fixture 테스트(`go test -race ./...`, macOS arm64), 시험 묶음의 실제 Playwright 실행에서 28개를 뒤집어 27개를 잡음(`docs/measurements/mutation.md`)
 - 못 한 것(기대값 뒤집기): 승인된 TC의 결과(#14 뒤). spec 안의 `expect`가 약한지와 기대값에 적지 않은 이벤트는 이 측정으로 찾지 못함
-- 확인한 것(주간 보고): 합성 고정 자료의 집계와 보고, 명령의 종료 코드(`go test -race ./...`, macOS arm64)
-- 못 한 것(주간 보고): 실제 1주 보고(`selection.json`을 남기는 실행이 한 주 쌓이고 사람이 원인을 확정해야 함), `gh run download`가 만드는 폴더 모양. 「사람이 찾은 사용성 문제 수」는 이 저장소에 자료가 없어 넣지 않음
+- 확인한 것(주간 보고): 합성 고정 자료의 집계와 보고, 명령의 종료 코드(`go test -race ./...`, macOS arm64). seed 실행의 CI artifact를 `gh run download`의 `-p`(맞는 artifact 1개), 전체(2개), `-n`으로 받은 세 폴더 모양을 `triage report`가 읽음
+- 못 한 것(주간 보고): 실제 1주 보고(`selection.json`을 남기는 실행이 한 주 쌓이고 사람이 원인을 확정해야 함). 「사람이 찾은 사용성 문제 수」는 이 저장소에 자료가 없어 넣지 않음
 - 확인한 것(이슈 초안): 합성 고정 자료의 초안과 종료 코드, 파라미터와 `create_issue` 정의 사본의 대조(`go test -race ./...`, macOS arm64)
 - 못 한 것(이슈 초안): 실제 게시와 readback(bot-guard#7), 도입 전후 추가 질문 수, `gh run download`로 받은 실제 CI 실행의 초안, `Scan`에 없는 모양의 비밀값

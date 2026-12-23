@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/bot-loop/ui-qa/runner"
 	"github.com/bot-loop/ui-qa/testcase"
 	"github.com/bot-loop/ui-qa/triage"
 	"github.com/bot-loop/ui-qa/weekly"
@@ -111,15 +112,9 @@ func weekConfirmed(path string, week triage.Week) (triage.Confirmed, error) {
 }
 
 // writeNewReport는 있는 파일을 덮지 않는다.
-func writeNewReport(path, report string) (err error) {
+func writeNewReport(path, report string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, f.Close()) }()
-	_, err = f.WriteString(report)
-	return err
+	return runner.CreateFile(path, []byte(report))
 }
