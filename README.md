@@ -114,7 +114,8 @@ go run ./cmd/uiqa draft --spec specs/<name>.md --response <파일> --bot-version
 - `--response`는 모델 응답 파일을 검사해 `tc/<id>.yaml` 초안(`status: draft`)을 만듦. `tc/`에 있는 id는 거부
 - 응답 파일은 `text`, `provider`, `request_model`, `response_model`, `input_tokens`, `output_tokens`, `truncated`. `text`의 모양은 `draft/prompt.md`
 - 근거 인용이 없거나 문서에 없는 단계, 앱에 없는 요청을 쓰는 단계는 `gaps`로 옮김. 규칙은 `docs/design/v0.2.md` #10 절
-- 실행마다 `record.Span` 한 줄(`bot.task_key`는 `ui-qa/draft/<name>`). 거부한 응답은 `failure`, `response_invalid`
+- gap의 인용과 겹치는 단계는 지우고 그 수를 출력함. 문서의 제목에 없는 `section`은 응답 전체를 거부
+- 실행마다 `record.Span` 한 줄(`bot.task_key`는 `ui-qa/draft/<name>`). 거부한 응답은 `failure`, `response_invalid`. `tc/`를 읽지 못하면 `failure`, `tc_unreadable`
 - 커밋과 PR은 사람이 함. 인용이 문서에 있어도 단계가 그 뜻과 맞는지는 사람이 확인함
 - 종료 코드: 0 초안을 만듦, 2 인자 오류·문서 형식이나 64KiB 초과, 3 응답을 쓸 수 없음·`tc/`를 읽지 못함, 4 파일이나 span 쓰기 실패(이번에 만든 TC 파일은 지움)
 
@@ -428,7 +429,7 @@ go test -race ./...
 - 못 한 것(증거 보관): 14일 뒤 artifact의 실제 삭제(설정값만 확인)
 - 못 한 것: 담기, 장바구니, 주문 흐름의 저장소 안 자동 테스트(seed는 첫 화면만 열어 봄), seed 단언의 사람 확인(#14), 실제 서비스의 로그 형식. 폴더 표의 `계획` 항목은 코드가 없어 검증을 돌리지 못함
 - 확인한 것(TC 초안): 가짜 `Model`과 손으로 만든 합성 응답(`draft/testdata/synthetic-demo-shop.json`)으로 검사, 파일 쓰기, span, 종료 코드(`go test -race ./...`, macOS arm64)
-- 못 한 것(TC 초안): 실제 모델 호출. 초안의 품질과 비용, 문서와 앱의 차이를 모델이 찾는 비율, 지시문이 형식을 지키게 하는지. 문서에 없는 `section`은 초안 생성에서 거르지 않고 `tc lint`의 `section_missing`으로 드러남
+- 못 한 것(TC 초안): 실제 모델 호출. 초안의 품질과 비용, 문서와 앱의 차이를 모델이 찾는 비율, 지시문이 형식을 지키게 하는지.
 - 확인한 것(TC 선택): 가짜 `npx`와 fixture로 검사·선택·종료 코드(`go test -race ./...`, macOS arm64), 승인된 TC가 0개인 저장소에서 `uiqa run --seed-when-empty`가 실제 Playwright로 seed만 실행, 저장소 밖 사본에서 describe·태그·정규식 문자가 든 제목의 승인 TC를 실제로 골라 실행, 이름 없는 describe 안의 승인 TC도 골라 실행(macOS arm64, #46)
 - 못 한 것(TC 선택): 승인된 TC의 CI 실행(#14 뒤). 「단언 보호」 워크플로(#4)가 없어 `case_approved`는 PR에서 자동으로 돌지 않음
 - 확인한 것(실패 분류): `report/testdata/errors.json`(실제 Playwright 1.66.1 실패 보고서)의 후보, fixture로 확정 파일 검사와 주간 분포(`go test -race ./...`, macOS arm64). 저장소 밖 사본에서 seed 제목 단언을 틀리게 바꿔 `run`, `judge`, `rerun`, `triage classify`를 돌리면 `demo-open`이 `unclassified`, 다시 실행은 `fail`

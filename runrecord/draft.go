@@ -21,7 +21,7 @@ type Draft struct {
 	Provider, RequestModel, ResponseModel string
 	InputTokens, OutputTokens             int64
 	Cases, Gaps                           int
-	Failed                                bool // 응답을 거부함
+	FailureReason                         string // 비면 성공
 }
 
 // DraftSpan은 d를 record.Span으로 만들고 검사한다. 문서와 응답의 글은 넣지 않는다.
@@ -42,9 +42,9 @@ func DraftSpan(d Draft) (record.Span, error) {
 		attrDraftCases:         d.Cases,
 		attrDraftGaps:          d.Gaps,
 	}
-	if d.Failed {
+	if d.FailureReason != "" {
 		s[record.ExecutionStatus] = "failure"
-		s[attrReason] = "response_invalid"
+		s[attrReason] = d.FailureReason
 	}
 	if d.Provider != "" {
 		s[record.ProviderName] = d.Provider

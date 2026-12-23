@@ -64,7 +64,7 @@ func Lint(root string, cases []Case) ([]Problem, error) {
 		case err != nil:
 			add(Error, codeInvalid, "source.doc은 저장소 안의 일반 파일이어야 함: "+err.Error())
 		default:
-			if c.Source.Section != "" && !slices.Contains(headings(doc), c.Source.Section) {
+			if c.Source.Section != "" && !HasSection(doc, c.Source.Section) {
 				add(Error, codeSectionMissing, "출처 문서에 제목이 없음: "+c.Source.Section)
 			}
 			text := squash(doc)
@@ -119,6 +119,9 @@ func readDoc(repo *os.Root, name string) (string, error) {
 	data, err := io.ReadAll(f)
 	return string(data), err
 }
+
+// HasSection은 doc에 section과 같은 제목이 있는지 본다. Lint와 초안 생성이 함께 쓴다.
+func HasSection(doc, section string) bool { return slices.Contains(headings(doc), section) }
 
 var heading = regexp.MustCompile(`^ {0,3}#{1,6}[ \t]+(.*)$`)
 

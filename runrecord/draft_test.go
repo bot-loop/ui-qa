@@ -31,7 +31,7 @@ func TestDraftSpan(t *testing.T) {
 }
 
 func TestDraftSpanFailedWithoutResponse(t *testing.T) {
-	got, err := DraftSpan(Draft{BotVersion: "a", Trigger: "bot", Name: "demo-shop", PromptVersion: "p", Failed: true})
+	got, err := DraftSpan(Draft{BotVersion: "a", Trigger: "bot", Name: "demo-shop", PromptVersion: "p", FailureReason: "response_invalid"})
 	want := record.Span{
 		"bot.id": "ui-qa", "bot.version": "a", "bot.trigger": "bot", "bot.data_scope": "internal",
 		"bot.task_key": "ui-qa/draft/demo-shop", "bot.execution_status": "failure", "bot.uiqa.reason": "response_invalid",

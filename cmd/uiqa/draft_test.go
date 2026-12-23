@@ -109,6 +109,43 @@ func TestDraftCommandRejectedRecorded(t *testing.T) {
 	}
 }
 
+func TestDraftCommandUnreadableTCDirRecorded(t *testing.T) {
+	draftRepo(t, draftAnswer)
+	code, stdout, stderr := exec(draftArgs("--tc", "none")...)
+	if code != exitUndecidable || !strings.Contains(stderr, "TC 폴더를 읽지 못함") {
+		t.Fatalf("종료 코드 %d: %s%s", code, stdout, stderr)
+	}
+	got := spans(t, spansPath)
+	if len(got) != 1 || got[0]["bot.execution_status"] != "failure" || got[0]["bot.uiqa.reason"] != "tc_unreadable" ||
+		got[0]["bot.task_key"] != "ui-qa/draft/shop" || got[0]["gen_ai.provider.name"] != nil {
+		t.Errorf("span %v", got)
+	}
+	// span도 못 쓰면 쓰기 실패다.
+	writeFile(t, "blocked", "")
+	if code, _, stderr := exec(draftArgs("--tc", "none", "--out", filepath.Join("blocked", "spans.jsonl"))...); code != exitStore {
+		t.Errorf("종료 코드 %d: %s", code, stderr)
+	}
+}
+
+func TestDraftCommandReportsDroppedSteps(t *testing.T) {
+	draftRepo(t, strings.Replace(draftAnswer, `"quote":"많이 주문하면 제한한다"`, `"quote":"담기"`, 1))
+	code, stdout, stderr := exec(draftArgs()...)
+	if code != exitOK || !strings.Contains(stdout, "gap 인용과 겹쳐 지운 단계 1개") {
+		t.Fatalf("종료 코드 %d: %s%s", code, stdout, stderr)
+	}
+}
+
+func TestDraftCommandRejectsUnknownSection(t *testing.T) {
+	draftRepo(t, strings.Replace(draftAnswer, `"section":"주문"`, `"section":"없는 절"`, 1))
+	code, stdout, stderr := exec(draftArgs()...)
+	if code != exitUndecidable || len(files(t, "tc")) != 0 {
+		t.Fatalf("종료 코드 %d: %s%s", code, stdout, stderr)
+	}
+	if got := spans(t, spansPath); len(got) != 1 || got[0]["bot.uiqa.reason"] != "response_invalid" {
+		t.Errorf("span %v", got)
+	}
+}
+
 func TestDraftCommandStoreFailures(t *testing.T) {
 	for name, answer := range map[string]string{"success": draftAnswer, "rejected": "x"} {
 		t.Run("span_"+name, func(t *testing.T) {
@@ -148,7 +185,6 @@ func TestDraftCommandInput(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, draftArgs("--spec", "specs/link.md"), exitUsage},
-		"no_tc_dir": {func(*testing.T) {}, draftArgs("--tc", "none"), exitUndecidable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			draftRepo(t, draftAnswer)
