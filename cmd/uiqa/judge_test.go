@@ -255,6 +255,7 @@ func TestJudgeCommandExpectPath(t *testing.T) {
 		"yml":             {map[string]string{"e2e/expect/demo-open.yml": openExpect}, nil},
 		"yml_other_tc":    {map[string]string{"e2e/expect/demo-order.yml": openExpect}, nil},
 		"upper_ext":       {map[string]string{"e2e/expect/demo-order.YAML": openExpect}, nil},
+		"upper_yml":       {map[string]string{"e2e/expect/demo-order.YML": openExpect}, nil},
 		"bad_name":        {map[string]string{"e2e/expect/Demo_Order.yaml": openExpect}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -276,6 +277,8 @@ func TestJudgeCommandNotInReport(t *testing.T) {
 	writeFile(t, "e2e/expect/demo-open.yaml", openExpect)
 	writeFile(t, "e2e/expect/demo-order.yaml", openExpect)
 	writeFile(t, "e2e/expect/demo-cart.yaml", openExpect)
+	// 파일 이름 순서(demo-cart-gift.yaml이 앞)와 id 순서가 다른 사례다.
+	writeFile(t, "e2e/expect/demo-cart-gift.yaml", openExpect)
 	// 파일 확장자가 아니거나 하위 폴더에 있으면 기대값이 아니다.
 	writeFile(t, "e2e/expect/README.md", "x")
 	writeFile(t, "e2e/expect/screens/demo-open/home.png", "x")
@@ -287,17 +290,18 @@ func TestJudgeCommandNotInReport(t *testing.T) {
 	}
 	want := "pass demo-open\n" +
 		"not_in_report demo-cart\n::warning::demo-cart 기대값은 있는데 보고서에 없음\n" +
+		"not_in_report demo-cart-gift\n::warning::demo-cart-gift 기대값은 있는데 보고서에 없음\n" +
 		"not_in_report demo-order\n::warning::demo-order 기대값은 있는데 보고서에 없음\n" +
 		"통과 1, 실패 0, 판정 불가 0, 확인 필요 0\n"
 	if stdout != want {
 		t.Errorf("stdout %q", stdout)
 	}
 	summary, err := os.ReadFile("summary.md")
-	if err != nil || !strings.Contains(string(summary), "- 기대값은 있는데 보고서에 없는 TC: demo-cart, demo-order\n") {
+	if err != nil || !strings.Contains(string(summary), "- 기대값은 있는데 보고서에 없는 TC: demo-cart, demo-cart-gift, demo-order\n") {
 		t.Errorf("요약 %q, %v", summary, err)
 	}
 	run := readResults(t)
-	if len(run.Results) != 1 || !slices.Equal(run.NotInReport, []string{"demo-cart", "demo-order"}) {
+	if len(run.Results) != 1 || !slices.Equal(run.NotInReport, []string{"demo-cart", "demo-cart-gift", "demo-order"}) {
 		t.Errorf("results.json = %+v", run)
 	}
 }

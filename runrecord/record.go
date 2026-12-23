@@ -45,7 +45,7 @@ type Run struct {
 	RunID                                      string // 다시 실행은 원래 실행과 task_key, attempt가 같아 이 값으로 구분한다
 	BotVersion, Trigger, Repository, ReviewSHA string
 	PRNumber                                   int
-	Assertguard                                string // pass, violation, not_run
+	Assertguard                                string // pass, violation, not_run, error
 	OutputBase                                 string // artifact URL이나 로컬 폴더. 비면 bot.output_ref를 넣지 않음
 	Result                                     judge.Result
 }
