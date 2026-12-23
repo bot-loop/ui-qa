@@ -100,6 +100,14 @@ func inputError(reason string) error { return fmt.Errorf("%w: %s", ErrInput, rea
 
 var containerPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
 
+// 두 값은 사람이 복사해 실행할 명령에 따옴표 없이 들어간다.
+var (
+	// commitPattern은 git rev-parse HEAD가 내는 SHA-1이나 SHA-256 해시 전체다.
+	commitPattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+	// filePattern은 폴더와 파일 이름이 .이나 -로 시작하지 않아 상위 폴더로 나가지 못한다.
+	filePattern = regexp.MustCompile(`^(?:[A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*\.spec\.ts$`)
+)
+
 func check(in Input) error {
 	switch {
 	case in.Selection.Mode != runner.ModeApproved:
@@ -114,6 +122,10 @@ func check(in Input) error {
 		return s.ID == in.Case.ID && s.CaseDigest == in.Case.Digest
 	}):
 		return inputError("실행한 뒤 TC 파일이 바뀌었거나 실행에서 고르지 않은 TC")
+	case in.Selection.Environment.Commit != "" && !commitPattern.MatchString(in.Selection.Environment.Commit):
+		return inputError("실행 자료의 commit이 해시 형식이 아님")
+	case !filePattern.MatchString(in.File):
+		return inputError("실행 자료의 file이 e2e/tests 아래 .spec.ts 경로가 아님")
 	case !containerPattern.MatchString(in.Container) || len(in.Container) > maxBytes["container"]:
 		return inputError("container는 소유자/저장소 형식")
 	case strings.ContainsFunc(in.EvidenceRef, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }):

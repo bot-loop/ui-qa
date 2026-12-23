@@ -19,7 +19,10 @@ import (
 	"github.com/bot-loop/ui-qa/triage"
 )
 
-const evidenceURL = "https://github.com/o/r/actions/runs/1/artifacts/2"
+const (
+	evidenceURL = "https://github.com/o/r/actions/runs/1/artifacts/2"
+	commit      = "0123456789abcdef0123456789abcdef01234567"
+)
 
 func input() Input {
 	return Input{
@@ -86,6 +89,83 @@ func TestBuildRejects(t *testing.T) {
 				t.Errorf("err = %v", err)
 			}
 		})
+	}
+}
+
+func TestBuildRejectsCommandValues(t *testing.T) {
+	for name, value := range map[string]string{
+		"semicolon": "x; echo y",
+		"after":     commit + "; echo y",
+		"before":    "x " + commit,
+		"newline":   commit + "\necho y",
+		"last_line": commit + "\n",
+		"option":    "--force",
+		"branch":    "main",
+		"short":     commit[:7],
+		"41":        commit + "0",
+		"not_hex":   "g" + commit[1:],
+	} {
+		t.Run("commit_"+name, func(t *testing.T) {
+			in := input()
+			in.Selection.Environment.Commit = value
+			rejects(t, in, value)
+		})
+	}
+	for name, value := range map[string]string{
+		"and":           "a.spec.ts && echo y",
+		"semicolon":     "a;echo.spec.ts",
+		"pipe":          "a|sh.spec.ts",
+		"substitution":  "$(id).spec.ts",
+		"backtick":      "`id`.spec.ts",
+		"space":         "a b.spec.ts",
+		"newline":       "a.spec.ts\necho y",
+		"line_before":   "x\na.spec.ts",
+		"last_line":     "a.spec.ts\n",
+		"empty":         "",
+		"parent":        "../a.spec.ts",
+		"parent_inside": "a/../../b.spec.ts",
+		"absolute":      "/a.spec.ts",
+		"option":        "a/--x.spec.ts",
+		"no_name":       "a/.spec.ts",
+		"not_spec":      "fixtures.ts",
+		"any_char":      "a.specxts",
+	} {
+		t.Run("file_"+name, func(t *testing.T) {
+			in := input()
+			in.File = value
+			rejects(t, in, value)
+		})
+	}
+}
+
+// rejects는 초안이 없고 오류 문구에 value가 없는지 본다.
+func rejects(t *testing.T, in Input, value string) {
+	t.Helper()
+	d, err := Build(in)
+	if !errors.Is(err, ErrInput) || d.Content != nil {
+		t.Fatalf("err = %v\n%s", err, d.Content)
+	}
+	if value != "" && strings.Contains(err.Error(), value) {
+		t.Errorf("오류에 입력값이 있음: %v", err)
+	}
+}
+
+func TestBuildCommandValues(t *testing.T) {
+	for _, c := range []struct{ commit, file string }{
+		{commit, "order.spec.ts"},
+		{commit + commit[:24], "shop/v1.2/order_new-2.spec.ts"},
+	} {
+		in := input()
+		in.Selection.Environment.Commit, in.File = c.commit, c.file
+		d, err := Build(in)
+		if err != nil {
+			t.Errorf("%q, %q: %v", c.commit, c.file, err)
+			continue
+		}
+		want := "    git checkout " + c.commit + "\n    cd e2e\n    npm ci\n    npx playwright test tests/" + c.file + "\n"
+		if !strings.Contains(string(d.Content), want) {
+			t.Errorf("%q가 없음:\n%s", want, d.Content)
+		}
 	}
 }
 
@@ -194,15 +274,15 @@ func TestBuildSections(t *testing.T) {
 	for range 51 {
 		in.Result.LogLines = append(in.Result.LogLines, "line")
 	}
-	in.Selection.Environment = runner.Environment{Commit: "abc", Dirty: true}
+	in.Selection.Environment = runner.Environment{Commit: commit, Dirty: true}
 	d, err := Build(in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := string(d.Content)
 	for _, want := range []string{
-		"(사람이 작성)", "전체 51줄 가운데 앞 50줄", "`abc` (커밋하지 않은 변경 있음)", "OS: 알 수 없음",
-		"    git checkout abc\n", "    npx playwright test tests/order.spec.ts\n",
+		"(사람이 작성)", "전체 51줄 가운데 앞 50줄", "`" + commit + "` (커밋하지 않은 변경 있음)", "OS: 알 수 없음",
+		"    git checkout " + commit + "\n", "    npx playwright test tests/order.spec.ts\n",
 		"원인 후보: 분류하지 않음", "## 담당 후보\n\n정하지 못함\n",
 	} {
 		if !strings.Contains(got, want) {
