@@ -130,6 +130,66 @@ export { noop as 'exp\x65ct', t as 't\x65st' };
 	}
 }
 
+// writeCommit은 name에 content를 쓰고 커밋한다.
+func writeCommit(t *testing.T, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t)
+}
+
+func commitAll(t *testing.T) {
+	t.Helper()
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "c"}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+}
+
+// npm과 Node가 '@playwright/test'를 다른 모듈로 바꾸게 하는 파일이다. 뒤의 셋은 앞 커밋에 없는 새 파일이다.
+func TestCheckShadowedPackage(t *testing.T) {
+	const fakeLock = `{"packages": {"node_modules/@playwright/test": {"resolved": "fake", "link": true}}}`
+	for _, c := range []struct{ name, before, after string }{
+		{"e2e/package.json", `{"name": "ui-qa-e2e"}`, `{"name": "@playwright/test", "exports": "./fake.js"}`},
+		{"e2e/package-lock.json", `{"packages": {}}`, fakeLock},
+		{"e2e/npm-shrinkwrap.json", "", fakeLock},
+		{"e2e/.npmrc", "", "node-options=--require ./preload.cjs\n"},
+		{"package.json", "", `{"private": true, "workspaces": ["e2e", "fake"]}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo(t, base, base)
+			if c.before != "" {
+				writeCommit(t, c.name, c.before)
+			}
+			writeCommit(t, c.name, c.after)
+			code, _, stderr := assertguard(t, "check", "--base", "HEAD~1", "--head", "HEAD")
+			if want := fmt.Sprintf("위반 config_changed %q:1", c.name); code != exitFail || !strings.Contains(stderr, want) {
+				t.Errorf("종료 코드 %d: %s", code, stderr)
+			}
+		})
+	}
+}
+
+// 루트 package.json은 앞뒤 커밋을 모두 읽는다. 그대로면 통과하고 지우면 위반이다.
+func TestCheckRootPackageBase(t *testing.T) {
+	repo(t, base, base)
+	writeCommit(t, "package.json", `{"private": true}`)
+	writeCommit(t, "other.txt", "x\n")
+	if code, _, stderr := assertguard(t, "check", "--base", "HEAD~1", "--head", "HEAD"); code != exitOK || stderr != "" {
+		t.Errorf("그대로인 파일: 종료 코드 %d: %s", code, stderr)
+	}
+	if err := os.Remove("package.json"); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t)
+	code, _, stderr := assertguard(t, "check", "--base", "HEAD~1", "--head", "HEAD")
+	if code != exitFail || !strings.Contains(stderr, `위반 file_removed "package.json":1`) {
+		t.Errorf("지운 파일: 종료 코드 %d: %s", code, stderr)
+	}
+}
+
 func TestCheckExitCodes(t *testing.T) {
 	repo(t, base, base)
 	missing := filepath.Join(t.TempDir(), "none", "r.json")

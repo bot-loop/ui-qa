@@ -1,0 +1,10 @@
+{
+  "violations": [
+    "config_changed package.json:1"
+  ],
+  "selectors": [],
+  "review": [],
+  "repair": [
+    "outside_repair package.json:1"
+  ]
+}
