@@ -1,0 +1,12 @@
+version: 1
+id: demo-add
+title: 담기 버튼을 누르면 장바구니에 한 개 담긴다
+audience: agent
+status: draft
+source: {doc: specs/demo-shop.md, section: 상품 목록}
+steps:
+  - text: 상품 목록에서 연필의 담기 버튼을 누른다
+    quote: 상품마다 담기 버튼이 있다
+  - text: 장바구니에 연필만 1개 있는지 확인한다
+    quote: 담기 버튼을 누르면 그 상품을 장바구니에 한 개 담는다
+expect: e2e/expect/demo-add.yaml

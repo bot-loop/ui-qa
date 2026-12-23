@@ -1,0 +1,12 @@
+version: 1
+id: demo-add-twice
+title: 같은 상품을 두 번 담으면 수량이 2개가 된다
+audience: agent
+status: draft
+source: {doc: specs/demo-shop.md, section: 상품 목록}
+steps:
+  - text: 상품 목록에서 연필의 담기 버튼을 두 번 누른다
+    quote: 담기 버튼을 누르면 그 상품을 장바구니에 한 개 담는다
+  - text: 장바구니에서 연필의 수량 2개와 합계를 확인한다
+    quote: 장바구니 화면에 담은 상품의 수량과 합계를 보여 준다
+expect: e2e/expect/demo-add-twice.yaml

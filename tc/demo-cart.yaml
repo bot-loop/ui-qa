@@ -1,0 +1,12 @@
+version: 1
+id: demo-cart
+title: 장바구니에 담은 상품의 수량과 합계가 보인다
+audience: agent
+status: draft
+source: {doc: specs/demo-shop.md, section: 장바구니}
+steps:
+  - text: 상품 목록에서 연필과 공책을 하나씩 담는다
+    quote: 담기 버튼을 누르면 그 상품을 장바구니에 한 개 담는다
+  - text: 장바구니에서 두 상품의 수량과 합계를 확인한다
+    quote: 장바구니 화면에 담은 상품의 수량과 합계를 보여 준다
+expect: e2e/expect/demo-cart.yaml

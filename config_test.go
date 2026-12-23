@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/bot-loop/ui-qa/testcase"
 )
 
 const configPath = "e2e/playwright.config.ts"
@@ -138,6 +140,63 @@ func TestSpecsImportFixtures(t *testing.T) {
 	}
 	if specs == 0 {
 		t.Error("spec 파일이 없음")
+	}
+}
+
+// 승인할 TC에 테스트가 없으면 승인한 뒤 uiqa run이 종료 코드 2로 끝난다. 승인 전에 짝을 확인한다.
+func TestSpecsLinkCases(t *testing.T) {
+	// 첫 승인(#14)에 필요한 에이전트용 TC 수다.
+	const wantReady = 5
+	cases, problems, err := testcase.Load("tc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range problems {
+		t.Errorf("tc/%s: %s: %s", p.File, p.Code, p.Detail)
+	}
+	byID := map[string]testcase.Case{}
+	for _, c := range cases {
+		byID[c.ID] = c
+	}
+
+	testCall := regexp.MustCompile(`(?m)^\s*test\(`)
+	annotation := regexp.MustCompile(`type: 'tc', description: '([^']*)'`)
+	seen := map[string]bool{}
+	ready := 0
+	err = fs.WalkDir(os.DirFS("e2e/tests"), ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(name, ".spec.ts") {
+			return err
+		}
+		code := readCode(t, path.Join("e2e/tests", name))
+		found := annotation.FindAllStringSubmatch(code, -1)
+		if calls := testCall.FindAllString(code, -1); len(calls) != len(found) {
+			t.Errorf("%s: 테스트 %d개에 읽을 수 있는 tc 주석 %d개", name, len(calls), len(found))
+		}
+		for _, m := range found {
+			id := m[1]
+			if seen[id] {
+				t.Errorf("%s: tc 주석 %q가 두 번 나옴", name, id)
+			}
+			seen[id] = true
+			if id == testcase.SeedID {
+				continue
+			}
+			c, ok := byID[id]
+			if !ok || c.Audience != testcase.Agent {
+				t.Errorf("%s: tc 주석 %q에 맞는 에이전트용 TC가 tc/에 없음", name, id)
+				continue
+			}
+			if len(c.Gaps) == 0 && len(c.Steps) > 0 {
+				ready++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ready < wantReady {
+		t.Errorf("테스트가 있고 승인할 수 있는 에이전트용 TC %d개, %d개 이상이어야 함", ready, wantReady)
 	}
 }
 
