@@ -1,0 +1,12 @@
+version: 1
+id: demo-items
+title: 상품 목록에 이름과 값, 담기 버튼이 보인다
+audience: agent
+status: draft
+source: {doc: specs/demo-shop.md, section: 상품 목록}
+steps:
+  - text: 상품 목록에서 연필, 공책, 지우개의 이름과 값을 확인한다
+    quote: 상품 목록에서 연필, 공책, 지우개의 이름과 값을 보여 준다
+  - text: 상품마다 담기 버튼이 있는지 확인한다
+    quote: 상품마다 담기 버튼이 있다
+expect: e2e/expect/demo-items.yaml
