@@ -63,18 +63,35 @@ func draftCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		return exitOK
 	}
 
-	if spec.Taken, err = takenIDs(*dir); err != nil {
-		_, _ = fmt.Fprintf(stderr, "TC 폴더를 읽지 못함: %q\n", err.Error())
+	name, _ := spec.Name()
+	fact := runrecord.Draft{BotVersion: *botVersion, Trigger: *trigger, Name: name, PromptVersion: req.PromptVersion}
+	// fail은 TC를 만들지 않는 실행도 span으로 남긴다.
+	fail := func(reason string) int {
+		fact.FailureReason = reason
+		span, err := runrecord.DraftSpan(fact)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "span을 만들지 못함: %q\n", err.Error())
+			return exitStore
+		}
+		if err := runrecord.Append(*out, []record.Span{span}); err != nil {
+			_, _ = fmt.Fprintf(stderr, "span을 쓰지 못함: %q\n", err.Error())
+			return exitStore
+		}
 		return exitUndecidable
 	}
-	result, res, rejected := draft.Generate(ctx, draft.Recorded{Path: *response}, spec, app)
-	name, _ := spec.Name()
-	fact := runrecord.Draft{
-		BotVersion: *botVersion, Trigger: *trigger, Name: name, PromptVersion: req.PromptVersion,
-		Provider: res.Provider, RequestModel: res.RequestModel, ResponseModel: res.ResponseModel,
-		InputTokens: res.InputTokens, OutputTokens: res.OutputTokens,
-		Cases: len(result.Cases), Failed: rejected != nil,
+	if spec.Taken, err = takenIDs(*dir); err != nil {
+		_, _ = fmt.Fprintf(stderr, "TC 폴더를 읽지 못함: %q\n", err.Error())
+		return fail("tc_unreadable")
 	}
+	result, res, rejected := draft.Generate(ctx, draft.Recorded{Path: *response}, spec, app)
+	fact.Provider, fact.RequestModel, fact.ResponseModel = res.Provider, res.RequestModel, res.ResponseModel
+	fact.InputTokens, fact.OutputTokens = res.InputTokens, res.OutputTokens
+	if rejected != nil {
+		// 오류 문구에는 모델이 쓴 글이 들어간다.
+		_, _ = fmt.Fprintf(stderr, "초안을 만들지 않음: %q\n", rejected.Error())
+		return fail("response_invalid")
+	}
+	fact.Cases = len(result.Cases)
 	for _, c := range result.Cases {
 		fact.Gaps += len(c.Gaps)
 	}
@@ -82,15 +99,6 @@ func draftCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "span을 만들지 못함: %q\n", err.Error())
 		return exitStore
-	}
-	if rejected != nil {
-		// 오류 문구에는 모델이 쓴 글이 들어간다.
-		_, _ = fmt.Fprintf(stderr, "초안을 만들지 않음: %q\n", rejected.Error())
-		if err := runrecord.Append(*out, []record.Span{span}); err != nil {
-			_, _ = fmt.Fprintf(stderr, "span을 쓰지 못함: %q\n", err.Error())
-			return exitStore
-		}
-		return exitUndecidable
 	}
 
 	if err := draft.Write(*dir, result.Cases); err != nil {
@@ -113,6 +121,7 @@ func draftCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		}
 	}
 	_, _ = fmt.Fprintf(stdout, "단계에서 gaps로 옮긴 것 %d개\n", result.Moved)
+	_, _ = fmt.Fprintf(stdout, "gap 인용과 겹쳐 지운 단계 %d개\n", result.Dropped)
 	return exitOK
 }
 

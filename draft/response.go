@@ -80,6 +80,10 @@ func check(res Response, s Spec, app App) (Result, error) {
 			return Result{}, fmt.Errorf("id %q의 TC가 이미 있음", in.ID)
 		}
 		seen[in.ID] = true
+		// 문서에 없는 제목은 tc lint가 오류로 본다.
+		if in.Section != "" && !testcase.HasSection(s.Text, in.Section) {
+			return Result{}, fmt.Errorf("id %q의 section %q가 문서의 제목에 없음", in.ID, in.Section)
+		}
 
 		c := testcase.Case{
 			ID: in.ID, Title: in.Title, Audience: in.Audience, Status: testcase.Draft,
@@ -107,18 +111,23 @@ func check(res Response, s Spec, app App) (Result, error) {
 			grounded = append(grounded, step)
 		}
 		var known []answerStep
+		// 순서 3의 비교 대상. 순서 1이 옮긴 gap의 인용은 근거가 아니어서 넣지 않는다.
+		blocked := slices.Clone(gaps)
 		for _, step := range grounded {
 			if unknown := unknownRequest(step.Requests, app.Routes); unknown != nil {
 				move("conflict", step.Quote, fmt.Sprintf("앱에 없는 요청 %s: %s", *unknown, step.Text))
+				blocked = append(blocked, moved[len(moved)-1])
 				continue
 			}
 			known = append(known, step)
 		}
-		// 모델이 gap으로 적은 문구는 단계로도 남기지 않는다.
+		// gap에 적힌 문구는 단계로도 남기지 않는다.
 		for _, step := range known {
-			if !overlaps(step.Quote, gaps) {
-				c.Steps = append(c.Steps, testcase.Step{Text: step.Text, Quote: step.Quote})
+			if overlaps(step.Quote, blocked) {
+				result.Dropped++
+				continue
 			}
+			c.Steps = append(c.Steps, testcase.Step{Text: step.Text, Quote: step.Quote})
 		}
 		c.Gaps = append(gaps, moved...)
 		for i := range c.Gaps {

@@ -111,8 +111,9 @@ func (s Spec) Name() (string, bool) {
 
 // Result는 검사를 통과한 초안이다.
 type Result struct {
-	Cases []testcase.Case
-	Moved int // 단계에서 gaps로 옮긴 수
+	Cases   []testcase.Case
+	Moved   int // 단계에서 gaps로 옮긴 수
+	Dropped int // gap의 인용과 겹쳐 지운 단계 수
 }
 
 // ErrResponse는 모델 응답을 TC로 만들 수 없다는 뜻이다.

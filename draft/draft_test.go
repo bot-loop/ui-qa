@@ -152,20 +152,25 @@ func TestGenerateMoves(t *testing.T) {
 	tests := map[string]struct {
 		step, gap string
 		moved     int
+		dropped   int
 		gaps      []testcase.Gap
 	}{
-		"no_quote":         {step("", ""), "", 1, []testcase.Gap{noQuote}},
-		"short_quote":      {step("담기", ""), "", 1, []testcase.Gap{{Kind: "undefined", Quote: "담기", Question: noQuote.Question}}},
-		"quote_not_in_doc": {step("문서에 없는 문장", ""), "", 1, []testcase.Gap{noQuote}},
-		"unknown_request": {step("장바구니에서 수량을 바꿀 수 있다", `"POST /api/cart","PATCH /api/cart"`), "", 1,
+		"no_quote":         {step("", ""), "", 1, 0, []testcase.Gap{noQuote}},
+		"short_quote":      {step("담기", ""), "", 1, 0, []testcase.Gap{{Kind: "undefined", Quote: "담기", Question: noQuote.Question}}},
+		"quote_not_in_doc": {step("문서에 없는 문장", ""), "", 1, 0, []testcase.Gap{noQuote}},
+		"unknown_request": {step("장바구니에서 수량을 바꿀 수 있다", `"POST /api/cart","PATCH /api/cart"`), "", 1, 0,
 			[]testcase.Gap{{Kind: "conflict", Quote: "장바구니에서 수량을 바꿀 수 있다", Question: "앱에 없는 요청 PATCH /api/cart: 단계"}}},
-		"gap_as_step": {step("많이 주문하면 제한한다", ""), gap("많이 주문하면 제한한다"), 0,
+		// 순서 2가 옮긴 인용을 함께 쓰는 단계는 requests가 비어도 남기지 않는다.
+		"shared_conflict_quote": {step("장바구니에서 수량을 바꿀 수 있다", `"PATCH /api/cart"`) + "," +
+			step("수량을 바꿀 수 있다", ""), "", 1, 1,
+			[]testcase.Gap{{Kind: "conflict", Quote: "장바구니에서 수량을 바꿀 수 있다", Question: "앱에 없는 요청 PATCH /api/cart: 단계"}}},
+		"gap_as_step": {step("많이 주문하면 제한한다", ""), gap("많이 주문하면 제한한다"), 0, 1,
 			[]testcase.Gap{{Kind: "conflict", Quote: "많이 주문하면 제한한다", Question: "q"}}},
-		"gap_inside_step": {step("많이 주문하면 제한한다", ""), gap("주문하면  제한"), 0,
+		"gap_inside_step": {step("많이 주문하면 제한한다", ""), gap("주문하면  제한"), 0, 1,
 			[]testcase.Gap{{Kind: "conflict", Quote: "주문하면  제한", Question: "q"}}},
-		"step_inside_gap": {step("주문하면 제한", ""), gap("많이 주문하면 제한한다"), 0,
+		"step_inside_gap": {step("주문하면 제한", ""), gap("많이 주문하면 제한한다"), 0, 1,
 			[]testcase.Gap{{Kind: "conflict", Quote: "많이 주문하면 제한한다", Question: "q"}}},
-		"gap_quote_not_in_doc": {"", gap("없는 문구"), 0, []testcase.Gap{{Kind: "conflict", Question: "q"}}},
+		"gap_quote_not_in_doc": {"", gap("없는 문구"), 0, 0, []testcase.Gap{{Kind: "conflict", Question: "q"}}},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -181,10 +186,39 @@ func TestGenerateMoves(t *testing.T) {
 			if len(c.Steps) != 1 || c.Steps[0].Text != "연필을 담는다" {
 				t.Errorf("남은 단계 %+v", c.Steps)
 			}
-			if result.Moved != tt.moved || !slices.Equal(c.Gaps, tt.gaps) {
-				t.Errorf("옮긴 수 %d, gaps %+v", result.Moved, c.Gaps)
+			if result.Moved != tt.moved || result.Dropped != tt.dropped || !slices.Equal(c.Gaps, tt.gaps) {
+				t.Errorf("옮긴 수 %d, 지운 수 %d, gaps %+v", result.Moved, result.Dropped, c.Gaps)
 			}
 		})
+	}
+}
+
+// 짧은 gap 인용은 그 문구를 포함한 단계를 모두 지우고 그 수를 남긴다.
+func TestGenerateCountsDroppedByShortGap(t *testing.T) {
+	steps := good + `,{"text":"담기를 확인한다","quote":"상품마다 담기"}`
+	result, err := generate(t, spec(), Response{Text: answerWith(steps, `{"kind":"undefined","quote":"담기","question":"q"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Dropped != 2 || result.Moved != 0 || len(result.Cases[0].Steps) != 0 {
+		t.Errorf("결과 %+v", result)
+	}
+}
+
+// 문서에 없는 section은 거부한다. 문서의 제목이거나 빈 값이면 받는다.
+func TestGenerateSection(t *testing.T) {
+	with := func(section string) Response {
+		return Response{Text: strings.Replace(answerWith(good, ""), `"section":"주문"`, `"section":"`+section+`"`, 1)}
+	}
+	for _, section := range []string{"없는 절", "## 주문", "상품마다 담기"} {
+		if result, err := generate(t, spec(), with(section)); !errors.Is(err, ErrResponse) || len(result.Cases) != 0 {
+			t.Errorf("%q: 결과 %+v, 오류 %v", section, result, err)
+		}
+	}
+	for _, section := range []string{"주문", "상점", ""} {
+		if _, err := generate(t, spec(), with(section)); err != nil {
+			t.Errorf("%q: %v", section, err)
+		}
 	}
 }
 
