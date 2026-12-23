@@ -153,6 +153,50 @@ func TestRecordCommandNoResults(t *testing.T) {
 	}
 }
 
+// ci.yml의 「실행 기록」 단계를 그대로 실행한다. 첫 record가 실패해도 다시 실행분의 span은 남고 단계는 실패다.
+func TestRecordStepKeepsRerunSpan(t *testing.T) {
+	ci, err := os.ReadFile("../../.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, step, ok := strings.Cut(strings.ReplaceAll(string(ci), "\r\n", "\n"), "\n      - name: 실행 기록\n")
+	step, _, _ = strings.Cut(step, "\n      - ")
+	_, script, found := strings.Cut(step, "\n        run: |\n")
+	if !ok || !found {
+		t.Fatal("ci.yml에 실행 기록 단계의 run이 없음")
+	}
+	// go run ./cmd/uiqa 자리에는 지금 코드로 빌드한 uiqa를 둔다.
+	bin := t.TempDir()
+	uiqa := filepath.Join(bin, "uiqa")
+	if out, err := osexec.Command("go", "build", "-o", uiqa, ".").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	fake := "#!/bin/sh\n[ \"$1 $2\" = \"run ./cmd/uiqa\" ] || exit 99\nshift 2\nexec \"$UIQA_BIN\" \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// 원래 실행의 결과는 span을 만들 수 없는 값이라 첫 record가 한 줄도 쓰지 않고 실패한다.
+	judged(t)
+	writeFile(t, "out/r1/results.json", `{"run_id":"r1","results":[{"tc":"demo-open","verdict":"ok"}]}`)
+	writeFile(t, "out/r1-r1/results.json",
+		`{"run_id":"r1-r1","results":[{"tc":"demo-open","verdict":"pass","screen_status":"passed","duration_ms":10}]}`)
+
+	cmd := osexec.Command("bash", "-e", "-c", script)
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "UIQA_BIN="+uiqa,
+		"UIQA_RUN_ID=r1", "TRIGGER=human", "GITHUB_SHA=abc123", "GITHUB_REPOSITORY=o/r",
+		"PR_NUMBER=", "BASE_SHA=", "HEAD_SHA=", "ARTIFACT_URL=https://example.com/a")
+	out, err := cmd.CombinedOutput()
+	var exit *osexec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != exitStore {
+		t.Fatalf("단계 결과 %v: %s", err, out)
+	}
+	got := spans(t, spansPath)
+	if len(got) != 1 || got[0]["bot.uiqa.run_id"] != "r1-r1" {
+		t.Errorf("span %v", got)
+	}
+}
+
 // specRepo는 spec을 head로 바꾼 커밋과 판정 결과가 있는 저장소로 옮긴다.
 func specRepo(t *testing.T, head string) {
 	t.Helper()

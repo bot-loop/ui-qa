@@ -109,6 +109,26 @@ func TestGrep(t *testing.T) {
 			t.Errorf("%q: %v", name, got)
 		}
 	}
+	// 이름 없는 describe는 공백을 남기지 않는다. 그 describe의 태그와 빈 테스트 제목은 남는다.
+	unnamed := regexp.MustCompile(Grep([]report.Test{
+		{File: "c.spec.ts", Suites: []string{""}, Title: "맨 앞"},
+		{File: "c.spec.ts", Suites: []string{"바깥", ""}, Title: "안"},
+		{File: "c.spec.ts", Suites: []string{""}, Title: ""},
+	}))
+	for name, want := range map[string]bool{
+		"chromium c.spec.ts 맨 앞":           true,
+		"chromium c.spec.ts @top 맨 앞":      true,
+		"chromium c.spec.ts 바깥 @inner 안":   true,
+		"chromium c.spec.ts ":              true,
+		"chromium c.spec.ts  맨 앞":          false,
+		"chromium c.spec.ts 바깥  안":         false,
+		"chromium c.spec.ts":               false,
+		"chromium c.spec.ts 다른 describe 안": false,
+	} {
+		if got := unnamed.MatchString(name); got != want {
+			t.Errorf("%q: %v", name, got)
+		}
+	}
 	if regexp.MustCompile(Grep(nil)).MatchString("chromium b.spec.ts x") {
 		t.Error("빈 목록의 식이 테스트를 고름")
 	}

@@ -78,9 +78,14 @@ func Grep(tests []report.Test) string {
 	for i, t := range tests {
 		var b strings.Builder
 		b.WriteString(regexp.QuoteMeta("chromium " + t.File))
-		for _, title := range append(slices.Clip(t.Suites), t.Title) {
-			b.WriteString(" " + regexp.QuoteMeta(title) + tags)
+		for _, title := range t.Suites {
+			// 이름 없는 describe는 공백 없이 태그만 남긴다.
+			if title != "" {
+				b.WriteString(" " + regexp.QuoteMeta(title))
+			}
+			b.WriteString(tags)
 		}
+		b.WriteString(" " + regexp.QuoteMeta(t.Title) + tags)
 		alternatives[i] = b.String()
 	}
 	return "^(?:" + strings.Join(alternatives, "|") + ")$"
