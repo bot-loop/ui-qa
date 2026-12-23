@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/bot-loop/ui-qa/report"
@@ -104,16 +105,26 @@ func ids(tests []report.Test) []string {
 	return out
 }
 
-// confirm은 selected만 고르는지 목록으로 확인한 --grep 식을 돌려준다.
+// keys는 테스트마다 TC, 파일, describe 제목들, 제목을 이은 값이다.
+func keys(tests []report.Test) []string {
+	out := make([]string, len(tests))
+	for i, t := range tests {
+		out[i] = strings.Join(slices.Concat([]string{t.TC, t.File}, t.Suites, []string{t.Title}), " › ")
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Confirm은 selected만 고르는지 목록으로 확인한 --grep 식을 돌려준다.
 // 제목의 태그와 대소문자 때문에 식이 다른 테스트까지 고를 수 있다.
-func confirm(ctx context.Context, p Playwright, selected []report.Test) (string, error) {
+func Confirm(ctx context.Context, p Playwright, selected []report.Test) (string, error) {
 	grep := Grep(selected)
 	matched, err := list(ctx, p, grep)
 	if err != nil {
 		return "", err
 	}
-	if want, got := ids(selected), ids(matched); !slices.Equal(want, got) {
-		return "", fmt.Errorf("선택한 TC %q와 실행될 TC %q가 다름", want, got)
+	if want, got := keys(selected), keys(matched); !slices.Equal(want, got) {
+		return "", fmt.Errorf("선택한 테스트 %q와 실행될 테스트 %q가 다름", want, got)
 	}
 	return grep, nil
 }
@@ -128,7 +139,7 @@ func Run(ctx context.Context, p Playwright, c Config) (passed bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	grep, err := confirm(ctx, p, selected)
+	grep, err := Confirm(ctx, p, selected)
 	if err != nil {
 		return false, err
 	}

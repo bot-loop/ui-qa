@@ -129,6 +129,8 @@ func codes(p Proposal) []string {
 
 // 모든 테스트가 통과한 보고서가 있어도 playwright가 실패 종료하면 제안하지 않는다.
 func TestProposeRejectsExitCode(t *testing.T) {
+	const cartSpec = `{"title":"담기","file":"cart.spec.ts","tests":[{"annotations":[{"type":"tc","description":"demo-add"}],"expectedStatus":"passed","results":[]}]}`
+	cart := []report.Test{{TC: "demo-add", File: "cart.spec.ts", Title: "담기"}}
 	for name, c := range map[string]struct {
 		exit   string
 		status Status
@@ -139,10 +141,9 @@ func TestProposeRejectsExitCode(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := newConfig(t)
-			fakeNpx(t, `mkdir -p ../out/$UIQA_RUN_ID/_raw
-echo '{"config":{"version":"1.66.1"},"suites":[{"specs":[{"title":"담기","file":"cart.spec.ts","tests":[{"annotations":[{"type":"tc","description":"demo-add"}],"expectedStatus":"passed","results":[{"status":"passed"}]}]}]}]}' > ../out/$UIQA_RUN_ID/_raw/report.json
-exit `+c.exit)
-			p, err := Propose(t.Context(), cfg, edit(specPath, fixedSpec), Playwright{Demo: "/demo"})
+			fakeNpx(t, npxBody(cartSpec, `echo '{"config":{"version":"1.66.1"},"suites":[{"specs":[{"title":"담기","file":"cart.spec.ts","tests":[{"annotations":[{"type":"tc","description":"demo-add"}],"expectedStatus":"passed","results":[{"status":"passed"}]}]}]}]}' > ../out/$UIQA_RUN_ID/_raw/report.json
+exit `+c.exit))
+			p, err := Propose(t.Context(), cfg, edit(specPath, fixedSpec), Playwright{Demo: "/demo", Tests: cart})
 			if err != nil {
 				t.Fatal(err)
 			}

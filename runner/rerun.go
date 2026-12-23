@@ -69,7 +69,7 @@ func Rerun(ctx context.Context, p Playwright, c RerunConfig) error {
 		return errors.New("원래 선택에 없는 TC가 실패 목록에 있음")
 	}
 
-	grep, err := confirm(ctx, p, c.Failed)
+	grep, err := Confirm(ctx, p, c.Failed)
 	if err != nil {
 		return err
 	}
