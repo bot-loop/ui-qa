@@ -42,7 +42,7 @@
 - 폴더 `demo-order/`의 파일: `trace.zip`, `video.webm`, `server-log.jsonl`, `verdict.json`
 - trace: artifact를 받아 푼 폴더에서 아래 명령
 
-    npx playwright show-trace demo-order/trace.zip
+      npx playwright show-trace demo-order/trace.zip
 
 ## 담당 후보
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/bot-loop/ui-qa/judge"
 	"github.com/bot-loop/ui-qa/report"
+	"github.com/bot-loop/ui-qa/runner"
 	"github.com/bot-loop/ui-qa/serverlog"
 )
 
@@ -31,6 +31,13 @@ func judgeCommand(_ context.Context, args []string, stdout, stderr io.Writer) in
 	return judgeReport(judgeInput{
 		runID: *runID, expectDir: *expectDir, expectRequired: isSet(flags, "expect"), summaryPath: *summaryPath,
 	}, stdout, stderr)
+}
+
+// blockingProblems는 TC를 정할 수 없거나 결과가 하나가 아니게 하는 문제만 남긴다.
+// judge와 mutate는 이 문제가 있는 보고서를 판정하지 않는다.
+func blockingProblems(problems []report.Problem) []report.Problem {
+	blocking := []string{"no_tc", "duplicate_tc", "retried", "run_error"}
+	return slices.DeleteFunc(problems, func(p report.Problem) bool { return !slices.Contains(blocking, p.Code) })
 }
 
 // isSet은 플래그를 명령줄에 적었는지 확인한다.
@@ -51,9 +58,7 @@ func judgeReport(in judgeInput, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "보고서를 읽지 못함: %q\n", err.Error())
 		return exitUndecidable
 	}
-	// TC를 정할 수 없거나 결과가 하나가 아니면 판정하지 않는다.
-	blocking := []string{"no_tc", "duplicate_tc", "retried", "run_error"}
-	problems = slices.DeleteFunc(problems, func(p report.Problem) bool { return !slices.Contains(blocking, p.Code) })
+	problems = blockingProblems(problems)
 	if len(problems) > 0 {
 		printProblems(stderr, problems)
 		return exitUndecidable
@@ -82,7 +87,7 @@ func judgeReport(in judgeInput, stdout, stderr io.Writer) int {
 		})
 	}
 
-	if err := writeResults(filepath.Join("out", in.runID, "results.json"), result); err != nil {
+	if err := runner.WriteNew(filepath.Join("out", in.runID, "results.json"), result); err != nil {
 		_, _ = fmt.Fprintf(stderr, "결과를 쓰지 못함: %q\n", err.Error())
 		return exitStore
 	}
@@ -156,29 +161,6 @@ func loadExpected(dir string, r report.Report) (map[string]judge.Expectation, ju
 		}
 	}
 	return expectations, baselines, nil
-}
-
-// writeResults는 임시 파일에 쓴 뒤 path로 옮긴다. path가 이미 있으면 덮지 않고 오류다.
-func writeResults(path string, run judge.Run) (err error) {
-	data, err := json.MarshalIndent(run, "", "  ")
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".results-*")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if removeErr := os.Remove(f.Name()); err == nil {
-			err = removeErr
-		}
-	}()
-	_, err = f.Write(append(data, '\n'))
-	if err := errors.Join(err, f.Chmod(0o644), f.Close()); err != nil {
-		return err
-	}
-	// Rename은 기존 파일을 덮으므로 대상이 있으면 실패하는 Link를 쓴다.
-	return os.Link(f.Name(), path)
 }
 
 func countVerdicts(run judge.Run) map[judge.Verdict]int {

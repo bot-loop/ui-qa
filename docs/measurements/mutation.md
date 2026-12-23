@@ -5,7 +5,7 @@
 ## 측정 조건
 
 - 날짜: 2026-12-23
-- 커밋: `21bb2b2`
+- 커밋: `6379a6e`(main)
 - 버전: macOS 27.0.1 arm64, Go 1.27.4, Node 24.21.0, Playwright 1.66.1
 - 명령: [v0.2 계약](../design/v0.2.md) #12 절 「데모 전체 실행과 문서」의 명령 그대로
 - 기대값: `mutate/testdata/demo/expect/`. TC 셋 모두 `ordered: true`

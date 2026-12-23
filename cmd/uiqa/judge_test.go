@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/bot-loop/ui-qa/judge"
+	"github.com/bot-loop/ui-qa/report"
 )
 
 const (
@@ -298,5 +299,19 @@ func TestJudgeCommandNotInReport(t *testing.T) {
 	run := readResults(t)
 	if len(run.Results) != 1 || !slices.Equal(run.NotInReport, []string{"demo-cart", "demo-order"}) {
 		t.Errorf("results.json = %+v", run)
+	}
+}
+
+func TestBlockingProblems(t *testing.T) {
+	var in []report.Problem
+	for _, code := range []string{"no_tc", "duplicate_tc", "skipped", "retried", "run_error"} {
+		in = append(in, report.Problem{Code: code})
+	}
+	var got []string
+	for _, p := range blockingProblems(in) {
+		got = append(got, p.Code)
+	}
+	if want := []string{"no_tc", "duplicate_tc", "retried", "run_error"}; !slices.Equal(got, want) {
+		t.Errorf("막는 문제 %v, 기대 %v", got, want)
 	}
 }

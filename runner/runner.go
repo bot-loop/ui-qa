@@ -161,7 +161,7 @@ func Run(ctx context.Context, p Playwright, c Config) (passed bool, err error) {
 	return p.Test(ctx, grep)
 }
 
-// WriteNew는 v를 새 파일에 쓴다. 이미 있으면 오류다.
+// WriteNew는 v를 JSON으로 새 파일에 쓴다. 폴더가 없으면 만든다. 이미 있으면 오류다.
 func WriteNew(path string, v any) error {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -170,10 +170,25 @@ func WriteNew(path string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	return CreateFile(path, append(data, '\n'))
+}
+
+// CreateFile은 data를 같은 폴더의 임시 파일에 쓴 뒤 path로 옮긴다. 쓰기가 실패하면 path를 만들지 않는다.
+// path가 이미 있으면 덮지 않고 오류다.
+func CreateFile(path string, data []byte) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(path), ".new-*")
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(append(data, '\n'))
-	return errors.Join(err, f.Close())
+	defer func() {
+		if removeErr := os.Remove(f.Name()); err == nil {
+			err = removeErr
+		}
+	}()
+	_, err = f.Write(data)
+	if err := errors.Join(err, f.Chmod(0o644), f.Close()); err != nil {
+		return err
+	}
+	// Rename은 기존 파일을 덮으므로 대상이 있으면 실패하는 Link를 쓴다.
+	return os.Link(f.Name(), path)
 }

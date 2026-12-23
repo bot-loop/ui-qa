@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -137,6 +138,36 @@ func TestMutateCommandExitCodes(t *testing.T) {
 			}
 			if data, err := os.ReadFile(c.keep); err != nil || string(data) != "앞 내용" {
 				t.Errorf("%s를 덮어씀: %v %s", c.keep, err, data)
+			}
+		})
+	}
+}
+
+// --doc 자리에 쓸 수 없으면 mutation.json도 남기지 않는다.
+func TestMutateCommandDocBlocked(t *testing.T) {
+	cases := map[string]struct {
+		doc   string
+		setup func(t *testing.T)
+	}{
+		"existing": {"mutation.md", func(t *testing.T) { writeFile(t, "mutation.md", "앞 내용") }},
+		"dangling_symlink": {"mutation.md", func(t *testing.T) {
+			if err := os.Symlink("none", "mutation.md"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"parent_is_file": {"file/mutation.md", func(t *testing.T) { writeFile(t, "file", "") }},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			judgeRun(t, openLine, spec{"demo-open", "passed"})
+			writeFile(t, openPath, openExpect)
+			c.setup(t)
+			code, _, stderr := exec("mutate", "--run", "r1", "--doc", c.doc)
+			if code != exitStore {
+				t.Errorf("종료 코드 %d: %s", code, stderr)
+			}
+			if _, err := os.Lstat("out/r1/mutation.json"); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("mutation.json이 생김: %v", err)
 			}
 		})
 	}

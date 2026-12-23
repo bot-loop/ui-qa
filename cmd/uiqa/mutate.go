@@ -6,9 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/bot-loop/ui-qa/mutate"
 	"github.com/bot-loop/ui-qa/report"
@@ -33,9 +33,7 @@ func mutateCommand(_ context.Context, args []string, stdout, stderr io.Writer) i
 		_, _ = fmt.Fprintf(stderr, "보고서를 읽지 못함: %q\n", err.Error())
 		return exitUndecidable
 	}
-	// judge와 같은 문제를 막는다.
-	blocking := []string{"no_tc", "duplicate_tc", "retried", "run_error"}
-	problems = slices.DeleteFunc(problems, func(p report.Problem) bool { return !slices.Contains(blocking, p.Code) })
+	problems = blockingProblems(problems)
 	if len(problems) > 0 {
 		printProblems(stderr, problems)
 		return exitUndecidable
@@ -64,12 +62,19 @@ func mutateCommand(_ context.Context, args []string, stdout, stderr io.Writer) i
 		_, _ = fmt.Fprintf(stderr, "측정하지 못함: %q\n", err.Error())
 		return exitUndecidable
 	}
+	// 문서를 쓸 수 없는데 mutation.json만 남으면 다시 실행할 때 지워야 한다.
+	if *docPath != "" {
+		if _, err := os.Lstat(*docPath); !errors.Is(err, fs.ErrNotExist) {
+			_, _ = fmt.Fprintf(stderr, "문서를 쓰지 못함: %q\n", errors.Join(fs.ErrExist, err).Error())
+			return exitStore
+		}
+	}
 	if err := runner.WriteNew(filepath.Join("out", *runID, "mutation.json"), result); err != nil {
 		_, _ = fmt.Fprintf(stderr, "결과를 쓰지 못함: %q\n", err.Error())
 		return exitStore
 	}
 	if *docPath != "" {
-		if err := writeDoc(*docPath, mutate.Markdown(result)); err != nil {
+		if err := runner.CreateFile(*docPath, []byte(mutate.Markdown(result))); err != nil {
 			_, _ = fmt.Fprintf(stderr, "문서를 쓰지 못함: %q\n", err.Error())
 			return exitStore
 		}
@@ -96,15 +101,4 @@ func mutateCommand(_ context.Context, args []string, stdout, stderr io.Writer) i
 		return exitUndecidable
 	}
 	return exitOK
-}
-
-// writeDoc은 있는 파일을 덮지 않는다.
-func writeDoc(path, text string) (err error) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, f.Close()) }()
-	_, err = f.WriteString(text)
-	return err
 }
