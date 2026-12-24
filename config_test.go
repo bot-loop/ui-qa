@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v4"
+
 	"github.com/bot-loop/ui-qa/testcase"
 )
 
@@ -294,6 +296,17 @@ func splitE2EJob(t *testing.T, ci string) (top, job string) {
 	return top, job
 }
 
+// 글자를 찾는 검사는 두 칸 들여쓴 주석 뒤도 e2e job으로 읽는다.
+func TestSplitE2EJob(t *testing.T) {
+	top, job := splitE2EJob(t, "on: push\njobs:\n  check:\n    if: a\n  e2e:\n    if: b\n  # 메모\n    env: c\n  next:\n    if: d\n")
+	if want := "on: push"; top != want {
+		t.Errorf("jobs 앞부분 %q, 기대 %q", top, want)
+	}
+	if want := "    if: b\n  # 메모\n    env: c\n"; job != want {
+		t.Errorf("e2e job %q, 기대 %q", job, want)
+	}
+}
+
 const (
 	bannedToken = "github.token"
 	bannedWhole = "속성 이름 없는 github"
@@ -302,30 +315,104 @@ const (
 // githubRead는 github과 바로 뒤의 속성 이름을 찾는다. 이름과 점 사이의 공백은 표현식에서 뜻이 없다.
 var githubRead = regexp.MustCompile(`\bgithub\b(?:\s*\.\s*([\w-]+))?`)
 
-// bannedInE2E는 e2e job에 두지 않는 문구 가운데 workflow에 있는 것을 돌려준다.
+// resolved는 별칭이 가리키는 노드를 돌려준다.
+func resolved(n *yaml.Node) *yaml.Node {
+	for n.Kind == yaml.AliasNode {
+		n = n.Alias
+	}
+	return n
+}
+
+// entry는 매핑에서 이름이 key인 값을 찾는다. rest는 나머지 이름과 값이다. key는 정확히 하나여야 한다.
+func entry(n *yaml.Node, key string) (value *yaml.Node, rest []*yaml.Node, err error) {
+	n = resolved(n)
+	if n.Kind != yaml.MappingNode {
+		return nil, nil, fmt.Errorf("%s를 찾을 자리가 매핑이 아님", key)
+	}
+	count := 0
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if resolved(n.Content[i]).Value == key {
+			value = n.Content[i+1]
+			count++
+			continue
+		}
+		rest = append(rest, n.Content[i], n.Content[i+1])
+	}
+	if count != 1 {
+		return nil, nil, fmt.Errorf("%s가 %d개, 하나여야 함", key, count)
+	}
+	return value, rest, nil
+}
+
+// e2eScalars는 e2e job에 적용되는 이름과 값을 YAML로 해석해 돌려준다. jobs 밖의 설정과 e2e job이 대상이다.
+// 이스케이프는 풀리고 주석은 빠진다. 별칭은 다른 job에 있는 앵커의 내용까지 따라간다.
+func e2eScalars(ci string) ([]string, error) {
+	var doc yaml.Node
+	if err := yaml.Load([]byte(ci), &doc); err != nil {
+		return nil, err
+	}
+	jobs, nodes, err := entry(doc.Content[0], "jobs")
+	if err != nil {
+		return nil, err
+	}
+	job, _, err := entry(jobs, "e2e")
+	if err != nil {
+		return nil, err
+	}
+	nodes = append(nodes, job)
+
+	var scalars []string
+	seen := map[*yaml.Node]bool{}
+	for len(nodes) > 0 {
+		n := resolved(nodes[0])
+		nodes = nodes[1:]
+		// 앵커가 자기 자신을 품을 수 있어 한 번만 본다.
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		if n.Kind == yaml.ScalarNode {
+			scalars = append(scalars, n.Value)
+		}
+		nodes = append(nodes, n.Content...)
+	}
+	return scalars, nil
+}
+
+// bannedInE2E는 e2e job에 두지 않는 문구 가운데 ci에 있는 것을 돌려준다. YAML을 해석한 값에서 찾는다.
 // 표현식의 이름은 대소문자를 가리지 않고 secrets['X'], toJSON(secrets)로도 읽을 수 있어 단어 전체를 찾는다.
 // github은 token이 아닌 속성을 이름으로 읽을 때만 허용한다.
 // github['token'], toJSON(github), github.*는 token을 이름으로 쓰지 않고도 토큰을 읽는다.
-func bannedInE2E(workflow string) []string {
-	workflow = strings.ToLower(workflow)
-	var found []string
-	if strings.Contains(workflow, "secrets") {
-		found = append(found, "secrets")
+func bannedInE2E(ci string) ([]string, error) {
+	scalars, err := e2eScalars(ci)
+	if err != nil {
+		return nil, err
 	}
-	for _, m := range githubRead.FindAllStringSubmatch(workflow, -1) {
-		switch m[1] {
-		case "":
-			found = append(found, bannedWhole)
-		case "token":
-			found = append(found, bannedToken)
+	var found []string
+	for _, text := range scalars {
+		text = strings.ToLower(text)
+		if strings.Contains(text, "secrets") {
+			found = append(found, "secrets")
+		}
+		for _, m := range githubRead.FindAllStringSubmatch(text, -1) {
+			switch m[1] {
+			case "":
+				found = append(found, bannedWhole)
+			case "token":
+				found = append(found, bannedToken)
+			}
 		}
 	}
-	return found
+	return found, nil
 }
 
 func TestE2EJobHasNoSecrets(t *testing.T) {
 	top, job := e2eJob(t)
-	for _, banned := range bannedInE2E(top + job) {
+	found, err := bannedInE2E(readText(t, ciPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, banned := range found {
 		t.Errorf("e2e job에 %q가 있음", banned)
 	}
 	if !strings.Contains(top, "\npermissions:\n  contents: read") || strings.Contains(job, "permissions:") {
@@ -360,6 +447,15 @@ func TestE2EJobRejectsSecretForms(t *testing.T) {
 		{"github toJSON 공백", inJob, "\n    if: ${{ tojson( github ) }}", bannedWhole},
 		{"github 필터", inJob, "\n    if: ${{ join(github.*) }}", bannedWhole},
 		{"github 괄호 없는 if", inJob, "\n    if: contains(toJSON(github), 'x')", bannedWhole},
+		{"github 이스케이프 x", inJob, "\n    if: \"${{ \\x67ithub['token'] }}\"", bannedWhole},
+		{"github 이스케이프 u", inJob, "\n    if: \"${{ toJSON(\\u0067ithub) }}\"", bannedWhole},
+		{"github 이스케이프 U", inJob, "\n    if: \"${{ \\U00000067ithub.token }}\"", bannedToken},
+		{"token 이스케이프", inJob, "\n    if: \"${{ github.\\x74oken }}\"", bannedToken},
+		{"github 줄 잇기", inJob, "\n    if: \"${{ git\\\n      hub['token'] }}\"", bannedWhole},
+		{"secrets 이스케이프", inJob, "\n    if: \"${{ \\x73ecrets['X'] }}\"", "secrets"},
+		{"이름의 이스케이프", inJob, "\n    \"\\x73ecrets\": inherit", "secrets"},
+		{"최상위 이름의 이스케이프", atTop, "\n\"\\x73ecrets\": a", "secrets"},
+		{"최상위 env의 이스케이프", atTop, "\nenv:\n  X: \"${{ \\x67ithub['token'] }}\"", bannedWhole},
 		{"최상위 env의 github 대괄호", atTop, "\nenv:\n  X: ${{ github['token'] }}", bannedWhole},
 		{"최상위 env의 github toJSON", atTop, "\nenv:\n  X: ${{ toJSON(github) }}", bannedWhole},
 	} {
@@ -367,9 +463,59 @@ func TestE2EJobRejectsSecretForms(t *testing.T) {
 			if n := strings.Count(ci, tc.anchor); n != 1 {
 				t.Fatalf("ci.yml에 %q가 %d개", tc.anchor, n)
 			}
-			top, job := splitE2EJob(t, strings.Replace(ci, tc.anchor, tc.insert+tc.anchor, 1))
-			if got := bannedInE2E(top + job); len(got) != 1 || got[0] != tc.want {
+			got, err := bannedInE2E(strings.Replace(ci, tc.anchor, tc.insert+tc.anchor, 1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0] != tc.want {
 				t.Errorf("찾은 것 %q, 기대 %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBannedInE2EReadsYAML(t *testing.T) {
+	for _, tc := range []struct {
+		name, ci string
+		want     []string
+	}{
+		{"다른 job의 앵커", "jobs:\n  check:\n    env: &x\n      X: ${{ github['token'] }}\n  e2e:\n    env: *x\n", []string{bannedWhole}},
+		{"별칭이 가리키는 job", "x: &x\n  if: a\njobs:\n  check: &c\n    if: ${{ github.token }}\n  e2e: *c\n", []string{bannedToken}},
+		{"자기를 품은 앵커", "jobs:\n  e2e: &x\n    env: *x\n    if: ${{ github.token }}\n", []string{bannedToken}},
+		{"이스케이프한 job 이름", "jobs:\n  \"e2\\x65\":\n    if: ${{ github.token }}\n", []string{bannedToken}},
+		{"다른 job", "jobs:\n  check:\n    if: ${{ github.token }}\n  e2e:\n    if: ${{ github.sha }}\n", nil},
+		{"주석", "# secrets\njobs:\n  e2e:\n    # github.token\n    if: a\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := bannedInE2E(tc.ci)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("찾은 것 %q, 기대 %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// 검사할 자리를 정하지 못한 워크플로는 문구가 없다고 하지 않고 오류로 끝낸다.
+func TestBannedInE2ERejectsUnreadable(t *testing.T) {
+	for _, tc := range []struct{ name, ci string }{
+		{"빈 파일", ""},
+		{"주석뿐인 파일", "# jobs\n"},
+		{"빈 문서", "---\n"},
+		{"깨진 YAML", "jobs:\n  e2e: {if: \"a\n"},
+		{"매핑이 아닌 문서", "- jobs\n"},
+		{"jobs 없음", "on: push\n"},
+		{"e2e 없음", "jobs:\n  check:\n    if: a\n"},
+		{"매핑이 아닌 jobs", "jobs: e2e\n"},
+		{"목록인 jobs", "jobs: [e2e, a]\n"},
+		{"e2e 두 개", "jobs:\n  e2e:\n    if: a\n  \"\\x652e\":\n    if: b\n"},
+		{"문서 두 개", "jobs:\n  e2e:\n    if: a\n---\njobs:\n  e2e:\n    if: ${{ github.token }}\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := bannedInE2E(tc.ci); err == nil {
+				t.Errorf("오류 없이 %q를 돌려줌", got)
 			}
 		})
 	}
