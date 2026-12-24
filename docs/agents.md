@@ -43,7 +43,7 @@
 export UIQA_RUN_ID=<실행 id>
 go build -o /srv/uiqa-demo ./cmd/demo
 export UIQA_DEMO_BIN=/srv/uiqa-demo
-(cd e2e && npm ci)
+(cd e2e && npm ci --ignore-scripts)
 go run ./cmd/uiqa run --run "$UIQA_RUN_ID" --seed-when-empty   # 실패한 실행을 남김
 go build -o bin/uiqa ./cmd/uiqa
 bin/uiqa heal --run "$UIQA_RUN_ID" --base HEAD --policy <정책 파일> --launcher <bot-guard 경로>

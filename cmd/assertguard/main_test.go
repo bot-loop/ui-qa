@@ -148,7 +148,7 @@ func commitAll(t *testing.T) {
 	}
 }
 
-// npm과 Node가 '@playwright/test'를 다른 모듈로 바꾸게 하는 파일이다. 뒤의 셋은 앞 커밋에 없는 새 파일이다.
+// npm과 Node가 '@playwright/test'를 다른 모듈로 바꾸게 하는 파일이다. 뒤의 넷은 앞 커밋에 없는 새 파일이다.
 func TestCheckShadowedPackage(t *testing.T) {
 	const fakeLock = `{"packages": {"node_modules/@playwright/test": {"resolved": "fake", "link": true}}}`
 	for _, c := range []struct{ name, before, after string }{
@@ -156,6 +156,7 @@ func TestCheckShadowedPackage(t *testing.T) {
 		{"e2e/package-lock.json", `{"packages": {}}`, fakeLock},
 		{"e2e/npm-shrinkwrap.json", "", fakeLock},
 		{"e2e/.npmrc", "", "node-options=--require ./preload.cjs\n"},
+		{"e2e/binding.gyp", "", `{"targets": [{"target_name": "x", "type": "none", "variables": {"r": "<!(node p.cjs)"}}]}`},
 		{"package.json", "", `{"private": true, "workspaces": ["e2e", "fake"]}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
