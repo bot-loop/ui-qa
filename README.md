@@ -114,7 +114,7 @@ go run ./cmd/uiqa draft --spec specs/<name>.md --response <파일> --bot-version
 - `--response`는 모델 응답 파일을 검사해 `tc/<id>.yaml` 초안(`status: draft`)을 만듦. `tc/`에 있는 id는 거부
 - 응답 파일은 `text`, `provider`, `request_model`, `response_model`, `input_tokens`, `output_tokens`, `truncated`. `text`의 모양은 `draft/prompt.md`
 - 근거 인용이 없거나 문서에 없는 단계, 앱에 없는 요청을 쓰는 단계는 `gaps`로 옮김. 규칙은 `docs/design/v0.2.md` #10 절
-- gap의 인용과 겹치는 단계는 지우고 그 수를 출력함. 문서의 제목에 없는 `section`은 응답 전체를 거부
+- gap의 인용과 겹치는 단계는 지우고 그 수를 출력함. 문서에 있는 5자 이상 인용만 비교함. 문서의 제목에 없는 `section`은 응답 전체를 거부
 - 실행마다 `record.Span` 한 줄(`bot.task_key`는 `ui-qa/draft/<name>`). 거부한 응답은 `failure`, `response_invalid`. `tc/`를 읽지 못하면 `failure`, `tc_unreadable`
 - 커밋과 PR은 사람이 함. 인용이 문서에 있어도 단계가 그 뜻과 맞는지는 사람이 확인함
 - 종료 코드: 0 초안을 만듦, 2 인자 오류·문서 형식이나 64KiB 초과, 3 응답을 쓸 수 없음·`tc/`를 읽지 못함, 4 파일이나 span 쓰기 실패(이번에 만든 TC 파일은 지움)
