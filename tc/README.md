@@ -64,6 +64,8 @@ go run ./cmd/uiqa run --run <실행 id> [--tc tc] [--seed-when-empty]
 
 ## 승인
 
+에이전트용 TC마다 `e2e/tests/`에 같은 id의 `tc` 주석을 단 테스트를 둠. 아직 테스트가 없는 `draft`는 `config_test.go`의 `casesWithoutTest`에 id를 적음. `approved`는 예외 없음
+
 1. 초안은 `status: draft`로 올림
 2. 사람이 출처 문서, 단계, 기대값을 확인하고 `status: approved`로 바꾸는 PR을 냄
 3. `assertguard`가 `case_approved` 위반으로 표시. 작성자가 아닌 사람이 `단언-승인` 라벨을 닮

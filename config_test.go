@@ -5,11 +5,13 @@ package uiqa
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -143,6 +145,70 @@ func TestSpecsImportFixtures(t *testing.T) {
 	}
 }
 
+// casesWithoutTest는 아직 테스트가 없어도 되는 승인 전 에이전트용 TC의 id다. 테스트를 만들거나 승인하면 뺀다.
+var casesWithoutTest []string
+
+// casePairProblems는 테스트가 없는 에이전트용 TC와 더는 맞지 않는 예외를 돌려준다. linked는 테스트의 tc 주석 값이다.
+func casePairProblems(cases []testcase.Case, linked map[string]bool, exempt []string) []string {
+	var problems []string
+	waiting := map[string]bool{}
+	for _, c := range cases {
+		if c.Audience != testcase.Agent || linked[c.ID] {
+			continue
+		}
+		if c.Status == testcase.Draft && slices.Contains(exempt, c.ID) {
+			waiting[c.ID] = true
+			continue
+		}
+		problems = append(problems, fmt.Sprintf("에이전트용 TC %q(%s)에 테스트가 없음", c.ID, c.Status))
+	}
+	for _, id := range exempt {
+		if !waiting[id] {
+			problems = append(problems, fmt.Sprintf("casesWithoutTest의 %q는 테스트가 없는 승인 전 에이전트용 TC가 아님", id))
+		}
+	}
+	return problems
+}
+
+func TestCasePairProblems(t *testing.T) {
+	const (
+		missing = `에이전트용 TC "a"(%s)에 테스트가 없음`
+		stale   = `casesWithoutTest의 "a"는 테스트가 없는 승인 전 에이전트용 TC가 아님`
+	)
+	agent := func(s testcase.Status) testcase.Case {
+		return testcase.Case{ID: "a", Audience: testcase.Agent, Status: s}
+	}
+	// 짝이 있는 TC가 아무리 많아도 짝 없는 TC를 가리지 않는다.
+	paired := []testcase.Case{
+		{ID: "p1", Audience: testcase.Agent, Status: testcase.Draft},
+		{ID: "p2", Audience: testcase.Agent, Status: testcase.Approved},
+	}
+	for _, tc := range []struct {
+		name   string
+		cases  []testcase.Case
+		linked bool
+		exempt []string
+		want   []string
+	}{
+		{name: "짝 있음", cases: []testcase.Case{agent(testcase.Draft)}, linked: true},
+		{name: "짝 없는 초안", cases: []testcase.Case{agent(testcase.Draft)}, want: []string{fmt.Sprintf(missing, "draft")}},
+		{name: "짝 없는 승인", cases: []testcase.Case{agent(testcase.Approved)}, want: []string{fmt.Sprintf(missing, "approved")}},
+		{name: "사람용", cases: []testcase.Case{{ID: "a", Audience: testcase.Human, Status: testcase.Draft}}},
+		{name: "예외 초안", cases: []testcase.Case{agent(testcase.Draft)}, exempt: []string{"a"}},
+		{name: "예외 승인", cases: []testcase.Case{agent(testcase.Approved)}, exempt: []string{"a"},
+			want: []string{fmt.Sprintf(missing, "approved"), stale}},
+		{name: "테스트가 생긴 예외", cases: []testcase.Case{agent(testcase.Draft)}, linked: true, exempt: []string{"a"}, want: []string{stale}},
+		{name: "없는 TC의 예외", exempt: []string{"a"}, want: []string{stale}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			linked := map[string]bool{"p1": true, "p2": true, "a": tc.linked}
+			if got := casePairProblems(slices.Concat(paired, tc.cases), linked, tc.exempt); !slices.Equal(got, tc.want) {
+				t.Errorf("문제 = %q, 기대 %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // 승인할 TC에 테스트가 없으면 승인한 뒤 uiqa run이 종료 코드 2로 끝난다. 승인 전에 짝을 확인한다.
 func TestSpecsLinkCases(t *testing.T) {
 	// 첫 승인(#14)에 필요한 에이전트용 TC 수다.
@@ -194,6 +260,9 @@ func TestSpecsLinkCases(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, p := range casePairProblems(cases, seen, casesWithoutTest) {
+		t.Error(p)
 	}
 	if ready < wantReady {
 		t.Errorf("테스트가 있고 승인할 수 있는 에이전트용 TC %d개, %d개 이상이어야 함", ready, wantReady)
