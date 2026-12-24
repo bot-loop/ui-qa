@@ -68,6 +68,10 @@ func check(res Response, s Spec, app App) (Result, error) {
 	}
 	doc := squash(s.Text)
 	inDoc := func(quote string) bool { return strings.Contains(doc, squash(quote)) }
+	// 단계의 근거와 순서 3의 비교 대상이 같은 조건을 쓴다.
+	grounds := func(quote string) bool {
+		return utf8.RuneCountInString(squash(quote)) >= minQuote && inDoc(quote)
+	}
 	seen := map[string]bool{}
 	var result Result
 	for _, in := range a.Cases {
@@ -104,15 +108,20 @@ func check(res Response, s Spec, app App) (Result, error) {
 		// 규칙의 순서는 설계 문서의 표를 따른다.
 		var grounded []answerStep
 		for _, step := range in.Steps {
-			if utf8.RuneCountInString(squash(step.Quote)) < minQuote || !inDoc(step.Quote) {
+			if !grounds(step.Quote) {
 				move("undefined", step.Quote, "문서에서 근거를 찾지 못함: "+step.Text)
 				continue
 			}
 			grounded = append(grounded, step)
 		}
 		var known []answerStep
-		// 순서 3의 비교 대상. 순서 1이 옮긴 gap의 인용은 근거가 아니어서 넣지 않는다.
-		blocked := slices.Clone(gaps)
+		// 순서 3의 비교 대상. 근거가 되지 않는 인용은 모델의 gap이든 순서 1이 옮긴 gap이든 넣지 않는다.
+		var blocked []testcase.Gap
+		for _, g := range gaps {
+			if grounds(g.Quote) {
+				blocked = append(blocked, g)
+			}
+		}
 		for _, step := range grounded {
 			if unknown := unknownRequest(step.Requests, app.Routes); unknown != nil {
 				move("conflict", step.Quote, fmt.Sprintf("앱에 없는 요청 %s: %s", *unknown, step.Text))
@@ -159,11 +168,12 @@ func unknownRequest(requests []string, routes []Route) *string {
 }
 
 // overlaps는 quote가 어느 gap의 인용과 같거나 한쪽이 다른 쪽을 포함하는지 본다.
+// 빈 인용은 모든 문구에 포함되므로 gaps에는 근거가 되는 인용만 넣는다.
 func overlaps(quote string, gaps []testcase.Gap) bool {
 	q := squash(quote)
 	return slices.ContainsFunc(gaps, func(g testcase.Gap) bool {
 		other := squash(g.Quote)
-		return other != "" && (strings.Contains(q, other) || strings.Contains(other, q))
+		return strings.Contains(q, other) || strings.Contains(other, q)
 	})
 }
 
