@@ -82,14 +82,15 @@ func TestBuildEnvironmentRejects(t *testing.T) {
 		change func(*EnvironmentInput)
 		want   error
 	}{
-		"no_hits":            {func(in *EnvironmentInput) { in.Group.Hits = nil }, ErrInput},
-		"container":          {func(in *EnvironmentInput) { in.Container = "o" }, ErrInput},
-		"container_long":     {func(in *EnvironmentInput) { in.Container = "o/" + strings.Repeat("a", 200) }, ErrInput},
-		"repository":         {func(in *EnvironmentInput) { in.Repository = "o/r/x" }, ErrInput},
-		"evidence_ref_space": {func(in *EnvironmentInput) { in.EvidenceRef = "a b" }, ErrInput},
-		"situation_binary":   {func(in *EnvironmentInput) { in.Situation = "\xff" }, ErrInput},
-		"situation_long":     {func(in *EnvironmentInput) { in.Situation = strings.Repeat("a", maxSituation+1) }, ErrInput},
-		"local_path":         {func(in *EnvironmentInput) { in.Situation = "/Users/someone/a.log" }, ErrSensitive},
+		"no_hits":              {func(in *EnvironmentInput) { in.Group.Hits = nil }, ErrInput},
+		"container":            {func(in *EnvironmentInput) { in.Container = "o" }, ErrInput},
+		"container_long":       {func(in *EnvironmentInput) { in.Container = "o/" + strings.Repeat("a", 200) }, ErrInput},
+		"repository":           {func(in *EnvironmentInput) { in.Repository = "o/r/x" }, ErrInput},
+		"evidence_ref_space":   {func(in *EnvironmentInput) { in.EvidenceRef = "a b" }, ErrInput},
+		"evidence_ref_control": {func(in *EnvironmentInput) { in.EvidenceRef = "a\x00b" }, ErrInput},
+		"situation_binary":     {func(in *EnvironmentInput) { in.Situation = "\xff" }, ErrInput},
+		"situation_long":       {func(in *EnvironmentInput) { in.Situation = strings.Repeat("a", maxSituation+1) }, ErrInput},
+		"local_path":           {func(in *EnvironmentInput) { in.Situation = "/Users/someone/a.log" }, ErrSensitive},
 		"token_in_note": {func(in *EnvironmentInput) {
 			in.Group.Bug = &triage.EnvBug{ID: "a", Note: "ghp_0123456789abcdefgh"}
 		}, ErrSensitive},

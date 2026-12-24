@@ -52,6 +52,38 @@ func TestGroupEnvironment(t *testing.T) {
 			t.Errorf("%+v", groups)
 		}
 	})
+	// 같은 자료의 초안과 보고가 실행할 때마다 달라지지 않게 한다.
+	t.Run("order", func(t *testing.T) {
+		failure := func(tc string, s Symptom) Failure {
+			return Failure{TC: tc, Candidate: Environment, Rules: []string{"connection"}, Symptom: s}
+		}
+		runs := []WeekRun{
+			envRun("r2", 1, failure("demo-b", DNS), failure("demo-a", DNS), failure("demo-c", ConnectTimeout)),
+			envRun("r1", 1, failure("demo-d", DNS), failure("demo-c", ConnectionReset), failure("demo-e", NetworkUnreachable)),
+		}
+		var groups []EnvGroup
+		var got []string
+		// 묶음은 순서가 없는 맵에서 나와, 한 번만 보면 정렬이 틀려도 우연히 맞을 수 있다.
+		for range 50 {
+			groups, _ = group(t, runs, nil)
+			got = nil
+			for _, g := range groups {
+				got = append(got, g.Key)
+			}
+			// 많이 난 묶음이 먼저고, 수가 같으면 이름 순서다.
+			if !slices.Equal(got, []string{"dns", "connect_timeout", "connection_reset", "network_unreachable"}) {
+				t.Fatal(got)
+			}
+		}
+		got = nil
+		for _, h := range groups[0].Hits {
+			got = append(got, h.Run+" "+h.TC)
+		}
+		// 시각이 같으면 실행, TC 순서다.
+		if !slices.Equal(got, []string{"r1 demo-d", "r2 demo-a", "r2 demo-b"}) {
+			t.Error(got)
+		}
+	})
 	t.Run("other_cause_excluded", func(t *testing.T) {
 		runs := []WeekRun{envRun("r1", 1, refused("demo-a", Environment), Failure{TC: "demo-b", Candidate: Product, Rules: []string{"server_log"}},
 			Failure{TC: "demo-c", Candidate: Flaky, Rules: []string{"not_reproduced"}})}
@@ -119,6 +151,7 @@ bugs:
 	}
 	for name, c := range map[string][2]string{
 		"version":         {"version: 1", "version: 2"},
+		"no_version":      {"version: 1\n", ""},
 		"unknown_field":   {"id: runner-lost,", "id: runner-lost, why: 확인,"},
 		"id":              {"id: runner-lost", "id: Runner"},
 		"id_is_symptom":   {"id: runner-lost", "id: dns"},

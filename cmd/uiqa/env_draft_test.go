@@ -59,8 +59,36 @@ func TestEnvDraftOnePerCause(t *testing.T) {
 			t.Errorf("%q가 없음:\n%s", want, body)
 		}
 	}
+	for _, want := range []string{"::warning::connection_refused에 사람이 채울 것: situation\n",
+		"::warning::connection_refused에 사람이 채울 것: evidence\n", "초안 1개, 묶지 못한 실패 0건\n"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("%q가 없음:\n%s", want, stdout)
+		}
+	}
 	if code, _, _ := envDraft(); code != exitStore {
 		t.Errorf("앞 초안을 덮음: 종료 코드 %d", code)
+	}
+}
+
+// 환경으로 확정했지만 증상도 버그도 모르는 실패는 조용히 빠지지 않는다.
+func TestEnvDraftUnlinked(t *testing.T) {
+	envRuns(t)
+	writeFile(t, "runs/b/triage.json", `{"version":1,"run_id":"102-1","failures":[
+		{"tc":"demo-c","verdict":"fail","candidate":"unclassified","rules":[]}]}`)
+	writeFile(t, "triage/2026-W50.yaml",
+		"version: 1\nweek: 2026-W50\nconfirmed:\n  - {run: 102-1, tc: demo-c, cause: environment, note: 확인}\n")
+	code, stdout, stderr := envDraft()
+	if code != exitOK || !strings.Contains(stdout, "초안 1개, 묶지 못한 실패 1건\n묶지 못함: run 102-1, tc demo-c.") {
+		t.Errorf("종료 코드 %d: %s%s", code, stdout, stderr)
+	}
+}
+
+// 본문이 상한을 넘으면 입력 오류가 아니라 쓰지 못한 것이다.
+func TestEnvDraftBodyTooBig(t *testing.T) {
+	envRuns(t)
+	code, stdout, stderr := envDraft("--repository", "o/"+strings.Repeat("a", 65536))
+	if code != exitStore || len(drafts(t)) != 0 || !strings.Contains(stderr, "body가 65536바이트를 넘음") {
+		t.Errorf("종료 코드 %d: %s%s", code, stdout, stderr)
 	}
 }
 
@@ -119,11 +147,32 @@ func TestEnvDraftKey(t *testing.T) {
 	if code != exitOK || strings.Contains(stdout, "::warning::") {
 		t.Errorf("종료 코드 %d: %s%s", code, stdout, stderr)
 	}
-	if code, _, _ := envDraft("--key", "dns"); code != exitUsage {
-		t.Errorf("없는 묶음: 종료 코드 %d", code)
-	}
-	if code, _, _ := envDraft("--situation", "situation.txt"); code != exitUsage {
-		t.Errorf("묶음 없이 상황: 종료 코드 %d", code)
+}
+
+// 뒤에 준 플래그가 envDraft의 기본값을 덮는다.
+func TestEnvDraftUsage(t *testing.T) {
+	for name, c := range map[string]struct {
+		args []string
+		want string
+	}{
+		"week_empty":               {[]string{"--week", ""}, "사용법:"},
+		"dir_empty":                {[]string{"--dir", ""}, "사용법:"},
+		"situation_without_key":    {[]string{"--situation", "situation.txt"}, "사용법:"},
+		"evidence_ref_without_key": {[]string{"--evidence-ref", "a:b"}, "사용법:"},
+		"situation_missing":        {[]string{"--key", "connection_refused", "--situation", "none.txt"}, "상황 파일을 읽지 못함:"},
+		"week":                     {[]string{"--week", "2026-99"}, "주:"},
+		"key_unknown":              {[]string{"--key", "dns"}, "key:"},
+		"container":                {[]string{"--container", "bad"}, "container는 소유자/저장소 형식"},
+		"repository":               {[]string{"--repository", "bad"}, "repository는 소유자/저장소 형식"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			envRuns(t)
+			writeFile(t, "situation.txt", "주문 화면이 열리지 않음")
+			code, stdout, stderr := envDraft(c.args...)
+			if code != exitUsage || len(drafts(t)) != 0 || !strings.Contains(stderr, c.want) {
+				t.Errorf("종료 코드 %d, 초안 %v: %s%s", code, drafts(t), stdout, stderr)
+			}
+		})
 	}
 }
 
