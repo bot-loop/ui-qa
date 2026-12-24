@@ -15,7 +15,7 @@ func TestLoadConfirmed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.Week != (Week{2026, 52}) || len(c.Entries) != 2 ||
-		c.Entries[0] != (Entry{"1234567890-1", "demo-order", Product, "주문 API가 500을 돌려줌"}) || c.Entries[1].TC != RunTC {
+		c.Entries[0] != (Entry{"1234567890-1", "demo-order", Product, "주문 API가 500을 돌려줌", ""}) || c.Entries[1].TC != RunTC {
 		t.Errorf("확정 %+v", c)
 	}
 	if _, err := LoadConfirmed(filepath.Join(t.TempDir(), "2026-W52.yaml")); !errors.Is(err, fs.ErrNotExist) {

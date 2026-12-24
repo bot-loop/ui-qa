@@ -71,6 +71,30 @@ func TestWeeklyCommandConfirmedFile(t *testing.T) {
 	}
 }
 
+func TestWeeklyCommandEnvBugs(t *testing.T) {
+	const bugs = "version: 1\nbugs:\n" +
+		"  - {id: shop-start, symptom: connection_refused, fixed_at: \"2026-12-08T00:00:00Z\", note: 준비 전에 요청함}\n" +
+		"  - {id: runner-lost, note: 러너가 멈춤}\n" +
+		"  - {id: disk-full, fixed_at: \"2026-12-01T00:00:00Z\", note: 저장 공간 부족}\n"
+	weekFolder(t)
+	writeFile(t, "runs/r1/triage.json", `{"version":1,"run_id":"r1","failures":[
+		{"tc":"demo-order","verdict":"fail","candidate":"environment","rules":["connection"],"symptom":"connection_refused"}]}`)
+	writeFile(t, "triage/bugs/environment.yaml", bugs)
+	writeFile(t, "other/bugs.yaml", bugs)
+	for _, args := range [][]string{nil, {"--env-bugs", "other/bugs.yaml"}} {
+		code, stdout, stderr := weeklyAt(weekEnd, args...)
+		if code != exitOK || !strings.Contains(stdout, "| <code>shop-start</code> | 고친 뒤 다시 남(1번) | 1 (0) |") ||
+			!strings.Contains(stdout, "| <code>runner-lost</code> | 고치지 않음 | 0 (0) |") || strings.Contains(stdout, "disk-full") {
+			t.Errorf("%v: 종료 코드 %d, %s%s", args, code, stdout, stderr)
+		}
+	}
+	for _, path := range []string{"none.yaml", ""} {
+		if code, _, _ := weeklyAt(weekEnd, "--env-bugs", path); code != exitUsage {
+			t.Errorf("%q: 종료 코드 %d", path, code)
+		}
+	}
+}
+
 func TestWeeklyCommandExitCodes(t *testing.T) {
 	for name, c := range map[string]struct {
 		path, content string
@@ -78,6 +102,7 @@ func TestWeeklyCommandExitCodes(t *testing.T) {
 	}{
 		"confirmed_invalid":         {"triage/2026-W50.yaml", "version: 2\n", exitUsage},
 		"confirmed_unknown_failure": {"triage/2026-W50.yaml", "version: 1\nweek: 2026-W50\nconfirmed:\n  - {run: r9, tc: demo-order, cause: product, note: 확인}\n", exitUsage},
+		"env_bugs_invalid":          {"triage/bugs/environment.yaml", "version: 2\n", exitUsage},
 		"tc_invalid":                {"tc/demo-order.yaml", "version: 2\n", exitUsage},
 		"guard_broken":              {"runs/r1/assertguard.json", "{", exitUndecidable},
 		"results_broken":            {"runs/r2/selection.json", "{", exitUndecidable},

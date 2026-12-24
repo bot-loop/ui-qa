@@ -26,6 +26,7 @@ go run ./cmd/uiqa triage report --week 2026-W52 --runs out/weekly/2026-W52
 ```
 
 - 「확정할 실패」의 증거를 보고 `triage/2026-W52.yaml`에 원인을 적어 PR로 올림. 형식은 README 「확정 절차」
+- 환경 탓 실패는 `uiqa env-draft`로 묶음별 초안을 만들고 `triage/bugs/environment.yaml`에 등록함. 순서는 [환경 버그](../environment-bugs.md) 「고치는 순서」
 
 ## 3. 보고
 

@@ -98,13 +98,23 @@ func triageLint(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "확정 파일 폴더를 읽지 못함: %q\n", err.Error())
 		return exitUndecidable
 	}
-	files, failed := 0, false
+	bugs, err := triage.LoadEnvBugs(triage.EnvBugsPath(*dir))
+	failed := err != nil
+	if failed {
+		_, _ = fmt.Fprintf(stderr, "오류 %q\n", err.Error())
+	}
+	files := 0
 	for _, e := range entries {
 		if !strings.HasSuffix(e.Name(), ".yaml") {
 			continue
 		}
 		files++
-		if _, err := triage.LoadConfirmed(filepath.Join(*dir, e.Name())); err != nil {
+		c, err := triage.LoadConfirmed(filepath.Join(*dir, e.Name()))
+		if err == nil {
+			// 실행이 없으면 확정 항목이 가리키는 버그만 확인한다.
+			_, _, err = triage.GroupEnvironment(nil, c, bugs)
+		}
+		if err != nil {
 			// 파일 이름과 내용은 PR에서 온 문구다.
 			_, _ = fmt.Fprintf(stderr, "오류 %q\n", err.Error())
 			failed = true
@@ -113,7 +123,7 @@ func triageLint(args []string, stdout, stderr io.Writer) int {
 	if failed {
 		return exitFail
 	}
-	_, _ = fmt.Fprintf(stdout, "통과: 확정 파일 %d개에 오류 없음\n", files)
+	_, _ = fmt.Fprintf(stdout, "통과: 확정 파일 %d개, 환경 버그 %d개에 오류 없음\n", files, len(bugs))
 	return exitOK
 }
 

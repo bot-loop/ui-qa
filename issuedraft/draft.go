@@ -4,8 +4,6 @@ package issuedraft
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -202,33 +200,9 @@ func Build(in Input) (Draft, error) {
 	if err := check(in); err != nil {
 		return Draft{}, err
 	}
-	content := []byte(body(in))
-	d := Draft{
-		Version: 1, Action: "create_issue", ActionVersion: ActionVersion,
-		Params: Params{
-			Tracker: "github", Container: in.Container, Title: title(in.Case), Body: bodyName,
-			DedupeKey: "ui-qa:" + in.Case.ID + ":" + in.Result.Reasons[0].Code, Evidence: in.EvidenceRef,
-		},
-		Missing: []string{}, Content: content,
-	}
 	// 본문의 trace 링크는 인코딩돼 있어 원래 주소를 따로 본다.
-	if found := Scan(strings.Join([]string{d.Params.Title, string(content), in.TraceURL, in.EvidenceRef}, "\n")); len(found) > 0 {
-		return Draft{}, fmt.Errorf("%w: %s", ErrSensitive, strings.Join(found, ", "))
-	}
-	for name, size := range map[string]int{
-		"title": len(d.Params.Title), "dedupe_key": len(d.Params.DedupeKey), "body": len(content),
-	} {
-		if size > maxBytes[name] {
-			return Draft{}, fmt.Errorf("%s가 %d바이트를 넘음", name, maxBytes[name])
-		}
-	}
-	sum := sha256.Sum256(content)
-	d.Attachments = []Attachment{{Name: bodyName, SHA256: hex.EncodeToString(sum[:]), Size: len(content)}}
-	if strings.TrimSpace(in.Situation) == "" {
-		d.Missing = append(d.Missing, "situation")
-	}
-	if in.EvidenceRef == "" {
-		d.Missing = append(d.Missing, "evidence")
-	}
-	return d, nil
+	return finish(Params{
+		Tracker: "github", Container: in.Container, Title: title(in.Case), Body: bodyName,
+		DedupeKey: "ui-qa:" + in.Case.ID + ":" + in.Result.Reasons[0].Code, Evidence: in.EvidenceRef,
+	}, []byte(body(in)), in.Situation, in.TraceURL)
 }
