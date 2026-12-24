@@ -335,10 +335,10 @@ go run ./cmd/uiqa mutate --run <실행 id> [--expect e2e/expect] [--doc <Markdow
 - 원래 기대값으로 `pass`인 TC만 잼. 나머지는 「재지 않은 TC」
 - 값 하나씩 뒤집음: 이벤트의 메서드·경로·상태·이름, `ordered: true`의 이웃한 두 이벤트 순서, 기준 화면의 색 반전과 단색 채우기
 - `detected`(판정 `fail`), `survived`(`pass`나 `needs_check`, 약한 기대값), `undecidable`
-- `--doc` 경로에 무언가 있거나 경로를 확인할 수 없으면 `mutation.json`도 쓰지 않음. 상위 폴더가 없는 경우는 `mutation.json`을 쓴 뒤 4
+- `--doc` 경로에 무언가 있거나 경로를 확인할 수 없으면 `mutation.json`도 쓰지 않고 4. 상위 폴더가 없을 때도 같고 폴더를 만들어 주지 않음
 - 결과는 `out/<실행 id>/mutation.json`. 뒤집은 값은 메모리에만 있고 기대값 파일은 고치지 않음
 - 살아남은 것은 `::warning::`으로 보고만 함. 고치는 일은 사람이 함
-- 종료 코드: 0, 2 인자나 기대값 오류, 3 보고서·로그를 읽지 못함, 재지 못한 TC가 있음, 뒤집은 것이 0개, 4 `mutation.json`이나 `--doc` 파일이 이미 있음, 쓰기 실패
+- 종료 코드: 0, 2 인자나 기대값 오류, 3 보고서·로그를 읽지 못함, 재지 못한 TC가 있음, 뒤집은 것이 0개, 4 `mutation.json`이나 `--doc` 파일이 이미 있음, `--doc`의 상위 폴더가 없음, 쓰기 실패
 - 시험 묶음의 측정 결과는 `docs/measurements/mutation.md`
 
 ## 단언 보호 검사

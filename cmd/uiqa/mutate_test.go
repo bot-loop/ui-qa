@@ -156,6 +156,14 @@ func TestMutateCommandDocBlocked(t *testing.T) {
 			}
 		}},
 		"parent_is_file": {"file/mutation.md", func(t *testing.T) { writeFile(t, "file", "") }},
+		"parent_missing": {"none/mutation.md", func(*testing.T) {}},
+		"parent_dangling_symlink": {"docs/mutation.md", func(t *testing.T) {
+			if err := os.Symlink("none", "docs"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		// filepath.Dir은 "."로 줄이지만 운영체제는 없는 none을 지나가지 못한다.
+		"missing_then_parent": {"none/../mutation.md", func(*testing.T) {}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -170,6 +178,27 @@ func TestMutateCommandDocBlocked(t *testing.T) {
 				t.Errorf("mutation.json이 생김: %v", err)
 			}
 		})
+	}
+}
+
+// 상위 폴더를 만든 뒤에는 지울 것 없이 그대로 다시 실행할 수 있다.
+func TestMutateCommandDocParentRetry(t *testing.T) {
+	judgeRun(t, openLine, spec{"demo-open", "passed"})
+	writeFile(t, openPath, openExpect)
+	args := []string{"mutate", "--run", "r1", "--doc", "docs/new/mutation.md"}
+	if code, _, stderr := exec(args...); code != exitStore {
+		t.Fatalf("종료 코드 %d: %s", code, stderr)
+	}
+	if err := os.MkdirAll("docs/new", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := exec(args...); code != exitOK {
+		t.Fatalf("다시 실행: 종료 코드 %d: %s", code, stderr)
+	}
+	for _, path := range []string{"out/r1/mutation.json", "docs/new/mutation.md"} {
+		if _, err := os.Stat(path); err != nil {
+			t.Error(err)
+		}
 	}
 }
 

@@ -68,6 +68,13 @@ func mutateCommand(_ context.Context, args []string, stdout, stderr io.Writer) i
 			_, _ = fmt.Fprintf(stderr, "문서를 쓰지 못함: %q\n", errors.Join(fs.ErrExist, err).Error())
 			return exitStore
 		}
+		// filepath.Dir은 "none/../a.md"에서 없는 none을 지우므로 Split을 쓴다.
+		if dir, _ := filepath.Split(*docPath); dir != "" {
+			if _, err := os.Stat(dir); err != nil {
+				_, _ = fmt.Fprintf(stderr, "문서의 상위 폴더를 확인하지 못함: %q\n", err.Error())
+				return exitStore
+			}
+		}
 	}
 	if err := runner.WriteNew(filepath.Join("out", *runID, "mutation.json"), result); err != nil {
 		_, _ = fmt.Fprintf(stderr, "결과를 쓰지 못함: %q\n", err.Error())
