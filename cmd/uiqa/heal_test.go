@@ -23,7 +23,7 @@ func TestHealCommandPreconditions(t *testing.T) {
 
 // healFixture는 실패한 실행 r1과 가짜 런처, npx를 두고 heal 인자와 npx 인자가 쌓이는 파일을 돌려준다.
 // r1에는 실패한 demo-order와 통과한 demo-pass가 있다.
-// 가짜 런처는 받은 인자를 npx 인자 옆의 launcher-args에 쓰고 작업 사본의 선택자를 바꾼다. 가짜 npx는 --list에만 specs의 목록을 쓰고 보고서는 쓰지 않는다.
+// 가짜 런처는 받은 인자를 표준 출력에 쓰고 작업 사본의 선택자를 바꾼다. 가짜 npx는 --list에만 specs의 목록을 쓰고 보고서는 쓰지 않는다.
 func healFixture(t *testing.T, specs string) (args []string, calls string) {
 	t.Helper()
 	specRepo(t, "await page.locator('#a').click();\n")
@@ -35,7 +35,7 @@ func healFixture(t *testing.T, specs string) (args []string, calls string) {
 	launcher := filepath.Join(bin, "bot-guard")
 	calls = filepath.Join(bin, "calls")
 	for path, body := range map[string]string{
-		launcher: "echo \"$@\" > " + filepath.Join(bin, "launcher-args") + "\necho \"await page.locator('#b').click();\" > tests/a.spec.ts\n",
+		launcher: "echo \"$@\"\necho \"await page.locator('#b').click();\" > tests/a.spec.ts\n",
 		filepath.Join(bin, "npx"): "echo \"$@\" >> " + calls + `
 case "$*" in *--list*)
   mkdir -p "$(dirname "$PLAYWRIGHT_JSON_OUTPUT_FILE")"
@@ -76,9 +76,8 @@ func TestHealCommandRerunsReported(t *testing.T) {
 	if got, err := os.ReadFile(calls); err != nil || string(got) != listCall+testCall {
 		t.Errorf("인자 = %q, %v", got, err)
 	}
-	prompt, err := os.ReadFile(filepath.Join(filepath.Dir(calls), "launcher-args"))
-	if err != nil || !strings.Contains(string(prompt), "TC demo-order,") || strings.Contains(string(prompt), "demo-pass") {
-		t.Errorf("런처 인자 = %q, %v", prompt, err)
+	if !strings.Contains(stdout, "TC demo-order,") || strings.Contains(stdout, "demo-pass") {
+		t.Errorf("런처 인자가 든 출력 = %q", stdout)
 	}
 }
 
