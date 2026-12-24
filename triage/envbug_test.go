@@ -34,7 +34,7 @@ func group(t *testing.T, runs []WeekRun, entries []Entry, bugs ...EnvBug) ([]Env
 func TestGroupEnvironment(t *testing.T) {
 	t.Run("same_symptom_once", func(t *testing.T) {
 		groups, unlinked := group(t, []WeekRun{
-			envRun("r2", 5, refused("demo-c", Flaky)), envRun("r1", 1, refused("demo-a", Environment), refused("demo-b", Environment)),
+			envRun("r1", 5, refused("demo-c", Flaky)), envRun("r2", 1, refused("demo-a", Environment), refused("demo-b", Environment)),
 		}, nil)
 		if len(groups) != 1 || len(unlinked) != 0 {
 			t.Fatalf("묶음 %+v, 묶지 못함 %+v", groups, unlinked)
@@ -119,7 +119,7 @@ bugs:
 	}
 	for name, c := range map[string][2]string{
 		"version":         {"version: 1", "version: 2"},
-		"unknown_field":   {"note: 러너", "why: 러너"},
+		"unknown_field":   {"id: runner-lost,", "id: runner-lost, why: 확인,"},
 		"id":              {"id: runner-lost", "id: Runner"},
 		"id_is_symptom":   {"id: runner-lost", "id: dns"},
 		"duplicate_id":    {"id: runner-lost", "id: shop-start"},
@@ -128,6 +128,7 @@ bugs:
 		"issue":           {"/issues/3", "/pull/3"},
 		"fixed_at":        {"2026-12-08T00:00:00Z", "2026-12-08"},
 		"note_empty":      {"note: 러너가 멈춤", `note: " "`},
+		"note_long":       {"note: 러너가 멈춤", "note: " + strings.Repeat("가", maxNote+1)},
 		"note_line_break": {"note: 러너가 멈춤", `note: "a\nb"`},
 	} {
 		t.Run(name, func(t *testing.T) {

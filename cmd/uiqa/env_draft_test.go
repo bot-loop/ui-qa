@@ -1,9 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/bot-loop/ui-qa/judge"
+	"github.com/bot-loop/ui-qa/report"
+	"github.com/bot-loop/ui-qa/triage"
 )
 
 const envDir = "out/_env/2026-W50/"
@@ -25,7 +30,7 @@ func envRuns(t *testing.T) {
 }
 
 func envDraft(extra ...string) (int, string, string) {
-	return exec(append([]string{"env-draft", "--week", "2026-W50", "--runs", "runs", "--container", "o/r"}, extra...)...)
+	return exec(append([]string{"env-draft", "--week", "2026-W50", "--runs", "runs", "--container", "o/r", "--repository", "o/runs"}, extra...)...)
 }
 
 func drafts(t *testing.T) []string {
@@ -48,7 +53,8 @@ func TestEnvDraftOnePerCause(t *testing.T) {
 		t.Fatalf("종료 코드 %d, 초안 %v: %s%s", code, got, stdout, stderr)
 	}
 	body := readFile(t, envDir+"connection_refused/body.md")
-	for _, want := range []string{"TC 3개: `demo-a`, `demo-b`, `demo-c`", "횟수: 3번", "2026-12-08T00:00:00Z", "2026-12-09T00:00:00Z"} {
+	for _, want := range []string{"TC 3개: `demo-a`, `demo-b`, `demo-c`", "횟수: 3번", "처음: 2026-12-08T00:00:00Z", "마지막: 2026-12-09T00:00:00Z",
+		"https://github.com/o/runs/actions/runs/101/attempts/1", "https://github.com/o/runs/actions/runs/102/attempts/1"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("%q가 없음:\n%s", want, body)
 		}
@@ -58,20 +64,47 @@ func TestEnvDraftOnePerCause(t *testing.T) {
 	}
 }
 
+// 판정 불가인 실패 하나만 있어도 초안이 나온다. 규칙이 붙인 후보부터 이어서 본다.
+func TestEnvDraftUndecidable(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFile(t, "runs/a/selection.json", `{"version":1,"run_id":"101-1","mode":"approved","started_at":"2026-12-08T00:00:00Z"}`)
+	result := judge.Result{TC: "demo-b", Verdict: judge.Undecidable, Reasons: []judge.Reason{{Code: "log_unreadable"}}}
+	classified, err := triage.Classify("101-1", []judge.Result{result}, []report.Test{{TC: "demo-b"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, v := range map[string]any{
+		"results.json": judge.Run{RunID: "101-1", Results: []judge.Result{result}}, "triage.json": classified,
+	} {
+		data, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, "runs/a/"+name, string(data))
+	}
+	code, stdout, stderr := envDraft()
+	if got := drafts(t); code != exitOK || len(got) != 1 || got[0] != "log_unreadable" {
+		t.Errorf("종료 코드 %d, 초안 %v: %s%s", code, got, stdout, stderr)
+	}
+}
+
 func TestEnvDraftRegistered(t *testing.T) {
-	const bug = "version: 1\nbugs:\n  - {id: shop-start, symptom: connection_refused, note: 준비 전에 요청함, issue: \"https://github.com/o/r/issues/3\"%s}\n"
+	const bug = "version: 1\nbugs:\n  - {id: shop-start, symptom: connection_refused, note: 준비 전에 요청함%s}\n"
+	const issue = `, issue: "https://github.com/o/r/issues/3"`
 	for name, c := range map[string]struct {
-		fixed string
-		want  int
+		fields string
+		want   int
 	}{
-		"open":       {"", 0},
-		"recurred":   {`, fixed_at: "2026-12-08T12:00:00Z"`, 1},
-		"not_yet":    {`, fixed_at: "2026-12-10T00:00:00Z"`, 0},
-		"fixed_long": {`, fixed_at: "2026-12-01T00:00:00Z"`, 1},
+		"no_issue":   {"", 1},
+		"open":       {issue, 0},
+		"recurred":   {issue + `, fixed_at: "2026-12-08T12:00:00Z"`, 1},
+		"not_yet":    {issue + `, fixed_at: "2026-12-10T00:00:00Z"`, 0},
+		"fixed_only": {`, fixed_at: "2026-12-10T00:00:00Z"`, 0},
+		"fixed_long": {issue + `, fixed_at: "2026-12-01T00:00:00Z"`, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			envRuns(t)
-			writeFile(t, "triage/bugs/environment.yaml", strings.Replace(bug, "%s", c.fixed, 1))
+			writeFile(t, "triage/bugs/environment.yaml", strings.Replace(bug, "%s", c.fields, 1))
 			if code, stdout, stderr := envDraft(); code != exitOK || len(drafts(t)) != c.want {
 				t.Errorf("종료 코드 %d, 초안 %v: %s%s", code, drafts(t), stdout, stderr)
 			}
@@ -100,6 +133,8 @@ func TestEnvDraftExitCodes(t *testing.T) {
 		path, content string
 		want          int
 	}{
+		"sensitive_note":    {"triage/bugs/environment.yaml", "version: 1\nbugs:\n  - {id: a, symptom: connection_refused, note: ghp_0123456789abcdefgh}\n", exitUndecidable},
+		"confirmed_invalid": {"triage/2026-W50.yaml", "version: 2\n", exitUsage},
 		"bugs_invalid":      {"triage/bugs/environment.yaml", "version: 2\n", exitUsage},
 		"unknown_bug":       {"triage/2026-W50.yaml", confirmed + "{run: 101-1, tc: demo-a, cause: environment, note: 확인, bug: none}\n", exitUsage},
 		"unknown_failure":   {"triage/2026-W50.yaml", confirmed + "{run: 999-1, tc: demo-a, cause: environment, note: 확인}\n", exitUsage},
@@ -116,6 +151,13 @@ func TestEnvDraftExitCodes(t *testing.T) {
 	}
 }
 
+func TestEnvDraftNoRuns(t *testing.T) {
+	envRuns(t)
+	if code, _, _ := exec("env-draft", "--week", "2026-W49", "--runs", "runs", "--container", "o/r", "--repository", "o/runs"); code != exitUndecidable {
+		t.Errorf("종료 코드 %d", code)
+	}
+}
+
 func TestTriageLintEnvBugs(t *testing.T) {
 	const confirmed = "version: 1\nweek: 2026-W50\nconfirmed:\n  - {run: 1-1, tc: demo-a, cause: environment, note: 확인, bug: shop-start}\n"
 	t.Chdir(t.TempDir())
@@ -127,6 +169,8 @@ func TestTriageLintEnvBugs(t *testing.T) {
 	if code, _, stderr := exec("triage", "lint"); code != exitOK {
 		t.Errorf("종료 코드 %d: %s", code, stderr)
 	}
+	// 확정 항목이 가리키지 않아도 등록 파일의 오류를 찾는다.
+	writeFile(t, "triage/2026-W50.yaml", "version: 1\nweek: 2026-W50\n")
 	writeFile(t, "triage/bugs/environment.yaml", "version: 1\nbugs:\n  - {id: shop-start}\n")
 	if code, _, _ := exec("triage", "lint"); code != exitFail {
 		t.Errorf("틀린 등록 파일: 종료 코드 %d", code)

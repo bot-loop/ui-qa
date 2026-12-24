@@ -24,11 +24,12 @@ func envDraftCommand(_ context.Context, args []string, stdout, stderr io.Writer)
 	only := flags.String("key", "", "이 묶음만")
 	situation := flags.String("situation", "", "상황 설명 파일")
 	var in issuedraft.EnvironmentInput
-	flags.StringVar(&in.Container, "container", "", "소유자/저장소")
+	flags.StringVar(&in.Container, "container", "", "이슈를 올릴 소유자/저장소")
+	flags.StringVar(&in.Repository, "repository", "", "실행이 있는 소유자/저장소")
 	flags.StringVar(&in.EvidenceRef, "evidence-ref", "", "근거 객체 ID")
 	// 상황과 근거는 묶음마다 다르다.
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || *name == "" || *runsDir == "" || *dir == "" ||
-		in.Container == "" || *only == "" && (*situation != "" || in.EvidenceRef != "") {
+		in.Container == "" || in.Repository == "" || *only == "" && (*situation != "" || in.EvidenceRef != "") {
 		return usageError(stderr)
 	}
 	usage := func(what string, err error) int {

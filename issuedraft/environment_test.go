@@ -11,7 +11,7 @@ import (
 )
 
 func environmentInput(hits int) EnvironmentInput {
-	in := EnvironmentInput{Week: triage.Week{Year: 2026, Number: 50}, Container: "o/r"}
+	in := EnvironmentInput{Week: triage.Week{Year: 2026, Number: 50}, Container: "o/r", Repository: "o/runs"}
 	in.Group.Key = "connection_refused"
 	for i := range hits {
 		in.Group.Hits = append(in.Group.Hits, triage.EnvHit{
@@ -34,7 +34,7 @@ func TestBuildEnvironment(t *testing.T) {
 	body := string(d.Content)
 	for _, want := range []string{
 		"원인이 같은지는 확인 전", "횟수: 60번(환경 탓으로 확정 0, 확정 전 60)", "전체 60번 가운데 마지막 50번",
-		"[159-1](https://github.com/o/r/actions/runs/159/attempts/1)",
+		"[159-1](https://github.com/o/runs/actions/runs/159/attempts/1)",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("%q가 없음:\n%s", want, body)
@@ -42,6 +42,23 @@ func TestBuildEnvironment(t *testing.T) {
 	}
 	if strings.Contains(body, "[109-1]") {
 		t.Error("상한을 넘은 줄이 있음")
+	}
+}
+
+func TestBuildEnvironmentCounts(t *testing.T) {
+	in := environmentInput(52)
+	for i := range in.Group.Hits {
+		in.Group.Hits[i].TC = fmt.Sprintf("demo-%02d", i)
+	}
+	in.Group.Hits[0].Confirmed = true
+	d, err := BuildEnvironment(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(d.Content)
+	if !strings.Contains(body, "확정 1, 확정 전 51") || !strings.Contains(body, "TC 52개") ||
+		!strings.Contains(body, "`demo-49`, 외 2개\n") {
+		t.Error(body)
 	}
 }
 
@@ -67,8 +84,11 @@ func TestBuildEnvironmentRejects(t *testing.T) {
 	}{
 		"no_hits":            {func(in *EnvironmentInput) { in.Group.Hits = nil }, ErrInput},
 		"container":          {func(in *EnvironmentInput) { in.Container = "o" }, ErrInput},
+		"container_long":     {func(in *EnvironmentInput) { in.Container = "o/" + strings.Repeat("a", 200) }, ErrInput},
+		"repository":         {func(in *EnvironmentInput) { in.Repository = "o/r/x" }, ErrInput},
 		"evidence_ref_space": {func(in *EnvironmentInput) { in.EvidenceRef = "a b" }, ErrInput},
 		"situation_binary":   {func(in *EnvironmentInput) { in.Situation = "\xff" }, ErrInput},
+		"situation_long":     {func(in *EnvironmentInput) { in.Situation = strings.Repeat("a", maxSituation+1) }, ErrInput},
 		"local_path":         {func(in *EnvironmentInput) { in.Situation = "/Users/someone/a.log" }, ErrSensitive},
 		"token_in_note": {func(in *EnvironmentInput) {
 			in.Group.Bug = &triage.EnvBug{ID: "a", Note: "ghp_0123456789abcdefgh"}

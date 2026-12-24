@@ -20,7 +20,10 @@ type EnvironmentInput struct {
 	Week  triage.Week
 	Group triage.EnvGroup
 
-	Container, EvidenceRef, Situation string
+	Container  string // 이슈를 올릴 저장소
+	Repository string // 실행이 있는 저장소. 이슈를 올릴 저장소와 다를 수 있다
+
+	EvidenceRef, Situation string
 }
 
 // symptomText는 증상의 이름과 먼저 확인할 것이다. 자세한 표는 docs/environment-bugs.md에 있다.
@@ -52,6 +55,8 @@ func BuildEnvironment(in EnvironmentInput) (Draft, error) {
 		return Draft{}, inputError("실패가 없는 묶음")
 	case !containerPattern.MatchString(in.Container) || len(in.Container) > maxBytes["container"]:
 		return Draft{}, inputError("container는 소유자/저장소 형식")
+	case !containerPattern.MatchString(in.Repository):
+		return Draft{}, inputError("repository는 소유자/저장소 형식")
 	case strings.ContainsFunc(in.EvidenceRef, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }):
 		return Draft{}, inputError("evidence-ref에 공백이나 제어 문자가 있음")
 	case len(in.Situation) > maxSituation || !utf8.ValidString(in.Situation):
@@ -140,7 +145,7 @@ func environmentBody(in EnvironmentInput) string {
 	for _, h := range g.Hits[max(0, len(g.Hits)-maxHits):] {
 		run := span(h.Run)
 		if m := ciRunID.FindStringSubmatch(h.Run); m != nil {
-			run = fmt.Sprintf("[%s](https://github.com/%s/actions/runs/%s/attempts/%s)", h.Run, in.Container, m[1], m[2])
+			run = fmt.Sprintf("[%s](https://github.com/%s/actions/runs/%s/attempts/%s)", h.Run, in.Repository, m[1], m[2])
 		}
 		state := "확정 전"
 		if h.Confirmed {

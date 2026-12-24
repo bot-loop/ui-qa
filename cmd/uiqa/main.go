@@ -40,8 +40,8 @@ const usage = `사용법: uiqa report-check --run <실행 id>
        uiqa weekly --week <2026-W52> --runs <폴더> [--tc <폴더>] [--triage <파일>] [--env-bugs <파일>] [--out <파일>]
        uiqa issue-draft --run <실행 id> --tc <TC id> --container <소유자/저장소> --evidence-url <artifact URL>
                    [--trace-url <URL>] [--evidence-ref <객체 ID>] [--situation <파일>]
-       uiqa env-draft --week <2026-W52> --runs <폴더> --container <소유자/저장소> [--dir <폴더>]
-                   [--key <묶음> [--evidence-ref <객체 ID>] [--situation <파일>]]`
+       uiqa env-draft --week <2026-W52> --runs <폴더> --container <소유자/저장소> --repository <소유자/저장소>
+                   [--dir <폴더>] [--key <묶음> [--evidence-ref <객체 ID>] [--situation <파일>]]`
 
 var runIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
