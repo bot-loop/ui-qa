@@ -135,6 +135,14 @@ func TestBuild(t *testing.T) {
 			t.Errorf("err = %v", err)
 		}
 	})
+	t.Run("unknown_env_bug", func(t *testing.T) {
+		r := run(t, "r1", runner.ModeApproved, judge.Fail)
+		r.Failures = []triage.Failure{{TC: "demo-a", Candidate: triage.Environment}}
+		c := triage.Confirmed{Week: week, Entries: []triage.Entry{{Run: "r1", TC: "demo-a", Cause: triage.Environment, Bug: "none"}}}
+		if _, err := Build([]triage.WeekRun{r}, 0, c, nil, nil); !errors.Is(err, ErrConfirmed) {
+			t.Errorf("err = %v", err)
+		}
+	})
 	t.Run("test_cases", func(t *testing.T) {
 		s, err := Build(nil, 3, triage.Confirmed{Week: week}, []testcase.Case{
 			{Audience: testcase.Agent, Status: testcase.Approved},
