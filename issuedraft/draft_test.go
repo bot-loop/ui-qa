@@ -104,6 +104,9 @@ func TestBuildRejectsCommandValues(t *testing.T) {
 		"short":     commit[:7],
 		"41":        commit + "0",
 		"not_hex":   "g" + commit[1:],
+		"upper":     strings.ToUpper(commit),
+		"one_upper": strings.Replace(commit, "f", "F", 1),
+		"upper_64":  strings.ToUpper(commit + commit[:24]),
 	} {
 		t.Run("commit_"+name, func(t *testing.T) {
 			in := input()
