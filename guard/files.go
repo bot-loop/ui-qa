@@ -34,6 +34,8 @@ const (
 	shrinkwrapFile = "e2e/npm-shrinkwrap.json"
 	// node-options와 script-shell은 npx playwright보다 먼저 다른 코드를 실행한다.
 	npmrcFile = "e2e/.npmrc"
+	// package.json에 install 스크립트가 없어도 npm ci가 이 파일로 node-gyp을 돌리고, <!(명령)을 실행한다.
+	gypFile = "e2e/binding.gyp"
 	// workspaces에 e2e를 넣으면 e2e/에서 실행한 npm ci가 루트의 잠금 파일로 설치한다.
 	rootPackageFile = "package.json"
 )
@@ -44,7 +46,7 @@ func protected(name string) bool {
 
 func isConfig(name string) bool {
 	switch name {
-	case configFile, tsconfigFile, packageFile, lockFile, shrinkwrapFile, npmrcFile, rootPackageFile:
+	case configFile, tsconfigFile, packageFile, lockFile, shrinkwrapFile, npmrcFile, gypFile, rootPackageFile:
 		return true
 	}
 	return false

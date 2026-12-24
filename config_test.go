@@ -451,6 +451,17 @@ func TestEvidenceRetention(t *testing.T) {
 	}
 }
 
+var npmInstall = regexp.MustCompile(`(?m)^.*\bnpm\s+(?:ci|i|install)\b.*$`)
+
+// 설치 스크립트와 binding.gyp의 명령은 설치된 @playwright/test를 덮어쓸 수 있다.
+func TestE2EJobIgnoresInstallScripts(t *testing.T) {
+	_, job := e2eJob(t)
+	found := npmInstall.FindAllString(job, -1)
+	if len(found) != 1 || found[0] != "      - run: npm ci --ignore-scripts" {
+		t.Errorf("e2e job의 설치는 npm ci --ignore-scripts 한 번이어야 함, 찾은 것 %q", found)
+	}
+}
+
 func TestE2EJobRunsSelectedOnly(t *testing.T) {
 	_, job := e2eJob(t)
 	lint := strings.Index(job, "\n        run: go run ./cmd/uiqa tc lint\n")
