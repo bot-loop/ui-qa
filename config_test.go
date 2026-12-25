@@ -5,6 +5,7 @@ package uiqa
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -273,10 +274,12 @@ func TestSpecsLinkCases(t *testing.T) {
 
 const ciPath = ".github/workflows/ci.yml"
 
-// e2eJob은 ci.yml에서 jobs 앞부분(모든 job에 적용)과 e2e job을 돌려준다.
-func e2eJob(t *testing.T) (top, job string) {
+// e2eJob은 ci.yml에서 e2e job의 원문을 돌려준다. 있어야 하는 단계를 찾을 때만 쓴다.
+// 없어야 하는 것은 원문에서 찾지 않는다. YAML은 같은 뜻을 다른 글자로 적을 수 있다.
+func e2eJob(t *testing.T) string {
 	t.Helper()
-	return splitE2EJob(t, readText(t, ciPath))
+	_, job := splitE2EJob(t, readText(t, ciPath))
+	return job
 }
 
 func splitE2EJob(t *testing.T, ci string) (top, job string) {
@@ -296,7 +299,7 @@ func splitE2EJob(t *testing.T, ci string) (top, job string) {
 	return top, job
 }
 
-// 글자를 찾는 검사는 두 칸 들여쓴 주석 뒤도 e2e job으로 읽는다.
+// 원문을 찾는 검사는 두 칸 들여쓴 주석 뒤도 e2e job으로 읽는다.
 func TestSplitE2EJob(t *testing.T) {
 	top, job := splitE2EJob(t, "on: push\njobs:\n  check:\n    if: a\n  e2e:\n    if: b\n  # 메모\n    env: c\n  next:\n    if: d\n")
 	if want := "on: push"; top != want {
@@ -305,6 +308,253 @@ func TestSplitE2EJob(t *testing.T) {
 	if want := "    if: b\n  # 메모\n    env: c\n"; job != want {
 		t.Errorf("e2e job %q, 기대 %q", job, want)
 	}
+}
+
+// loadWorkflow는 워크플로를 YAML로 해석해 최상위 매핑을 돌려준다.
+// 파서마다 다르게 읽거나 값을 다른 자리에서 가져오는 표기는 해석하지 않고 거부한다.
+// 이름의 대소문자만 다른 것도 겹친 키다. Actions는 with의 이름을 대문자로 바꿔 액션에 넘긴다.
+func loadWorkflow(text string) (*yaml.Node, error) {
+	var doc yaml.Node
+	if err := yaml.Load([]byte(text), &doc); err != nil {
+		return nil, err
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil, errors.New("최상위가 매핑이 아님")
+	}
+	for _, n := range descendants(root) {
+		switch {
+		// 별칭은 앞에 앵커가 있어야 하므로 앵커를 거부하면 별칭도 남지 않는다.
+		case n.Anchor != "":
+			return nil, fmt.Errorf("%d행: 앵커 &%s", n.Line, n.Anchor)
+		case n.Style&yaml.TaggedStyle != 0:
+			return nil, fmt.Errorf("%d행: 태그 %s", n.Line, n.Tag)
+		case n.Kind != yaml.MappingNode:
+			continue
+		}
+		seen := map[string]bool{}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key := n.Content[i]
+			name := strings.ToLower(key.Value)
+			switch {
+			case key.Kind != yaml.ScalarNode:
+				return nil, fmt.Errorf("%d행: 글자가 아닌 키", key.Line)
+			case name == "<<":
+				return nil, fmt.Errorf("%d행: 병합 키", key.Line)
+			case seen[name]:
+				return nil, fmt.Errorf("%d행: 겹친 키 %s", key.Line, key.Value)
+			}
+			seen[name] = true
+		}
+	}
+	return root, nil
+}
+
+// descendants는 n과 그 아래의 모든 노드를 돌려준다. 별칭은 따라가지 않는다.
+func descendants(n *yaml.Node) []*yaml.Node {
+	nodes := []*yaml.Node{n}
+	for _, child := range n.Content {
+		nodes = append(nodes, descendants(child)...)
+	}
+	return nodes
+}
+
+// field는 매핑에서 이름이 key인 값을 찾는다. 매핑이 아니거나 키가 없으면 nil이다. 이름의 대소문자는 가리지 않는다.
+func field(n *yaml.Node, key string) *yaml.Node {
+	if n == nil || n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if strings.EqualFold(n.Content[i].Value, key) {
+			return n.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// isScalar는 n이 값이 want인 스칼라인지 돌려준다.
+func isScalar(n *yaml.Node, want string) bool {
+	return n != nil && n.Kind == yaml.ScalarNode && n.Value == want
+}
+
+// actionSteps는 job에서 저장소가 repo인 액션을 쓰는 단계를 돌려준다. 하위 경로의 액션도 포함한다.
+func actionSteps(job *yaml.Node, repo string) []*yaml.Node {
+	steps := field(job, "steps")
+	if steps == nil {
+		return nil
+	}
+	var found []*yaml.Node
+	for _, step := range steps.Content {
+		uses := field(step, "uses")
+		if uses == nil {
+			continue
+		}
+		name, _, _ := strings.Cut(strings.ToLower(uses.Value), "@")
+		if name == repo || strings.HasPrefix(name, repo+"/") {
+			found = append(found, step)
+		}
+	}
+	return found
+}
+
+// permissionProblems는 최상위 contents: read 말고 다른 권한을 정한 자리를 돌려준다.
+func permissionProblems(root *yaml.Node) []string {
+	var problems []string
+	top := field(root, "permissions")
+	if top == nil || len(top.Content) != 2 || !isScalar(field(top, "contents"), "read") {
+		problems = append(problems, "최상위 권한은 contents: read 하나여야 함")
+	}
+	jobs := field(root, "jobs")
+	if jobs == nil || jobs.Kind != yaml.MappingNode {
+		return append(problems, "jobs가 매핑이 아님")
+	}
+	for i := 0; i+1 < len(jobs.Content); i += 2 {
+		if field(jobs.Content[i+1], "permissions") != nil {
+			problems = append(problems, jobs.Content[i].Value+" job이 권한을 따로 정함")
+		}
+	}
+	return problems
+}
+
+func e2eNode(root *yaml.Node) *yaml.Node { return field(field(root, "jobs"), "e2e") }
+
+// checkoutProblems는 e2e job에서 토큰을 남기는 checkout을 돌려준다.
+func checkoutProblems(root *yaml.Node) []string {
+	checkouts := actionSteps(e2eNode(root), "actions/checkout")
+	if len(checkouts) == 0 {
+		return []string{"e2e job에 checkout이 없음"}
+	}
+	var problems []string
+	for _, step := range checkouts {
+		if !isScalar(field(field(step, "with"), "persist-credentials"), "false") {
+			problems = append(problems, "checkout이 토큰을 남김")
+		}
+	}
+	return problems
+}
+
+// workflowCase는 ci.yml의 old를 new로 한 번 바꾼 워크플로와 그때 나와야 하는 문제다.
+type workflowCase struct{ name, old, new, want string }
+
+// testWorkflowProblems는 ci.yml에 문제가 없고, 바꾼 워크플로마다 want 하나만 나오는지 확인한다.
+func testWorkflowProblems(t *testing.T, check func(*yaml.Node) []string, cases []workflowCase) {
+	t.Helper()
+	ci := readText(t, ciPath)
+	problems := func(t *testing.T, text string) []string {
+		t.Helper()
+		root, err := loadWorkflow(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return check(root)
+	}
+	for _, p := range problems(t, ci) {
+		t.Errorf("%s: %s", ciPath, p)
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := problems(t, replaceOnce(t, ci, tc.old, tc.new)); len(got) != 1 || got[0] != tc.want {
+				t.Errorf("문제 %q, 기대 %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func replaceOnce(t *testing.T, text, old, new string) string {
+	t.Helper()
+	if n := strings.Count(text, old); n != 1 {
+		t.Fatalf("ci.yml에 %q가 %d개", old, n)
+	}
+	return strings.Replace(text, old, new, 1)
+}
+
+// 사례를 넣는 자리다.
+const (
+	topPermissions = "\npermissions:\n  contents: read\n"
+	e2eStart       = "\n  e2e:\n"
+	checkStart     = "\n  check:\n"
+	persistLine    = "          persist-credentials: false\n"
+	installStep    = "      - run: npm ci --ignore-scripts\n"
+	retentionEnv   = "      EVIDENCE_RETENTION_DAYS: 14\n"
+	spansRetention = "          path: out/spans.jsonl\n          if-no-files-found: error\n          retention-days: ${{ env.EVIDENCE_RETENTION_DAYS }}\n"
+	spansWith      = "          path: out/spans.jsonl\n          if-no-files-found: error\n"
+)
+
+func TestLoadWorkflowRejects(t *testing.T) {
+	ci := readText(t, ciPath)
+	for _, tc := range []workflowCase{
+		{"앵커", topPermissions, "\npermissions: &p\n  contents: read\n", "앵커 &p"},
+		{"값의 앵커", topPermissions, "\npermissions:\n  contents: &p read\n", "앵커 &p"},
+		{"별칭", e2eStart, e2eStart + "    permissions: *p\n", "unknown anchor"},
+		{"앵커와 별칭", "\n    env:\n      UIQA_RUN_ID:", "\n    permissions: &p {contents: write}\n    outputs: *p\n    env:\n      UIQA_RUN_ID:", "앵커 &p"},
+		{"병합 키", e2eStart, e2eStart + "    <<: {permissions: {contents: write}}\n", "병합 키"},
+		{"이스케이프한 병합 키", e2eStart, e2eStart + "    \"\\x3c<\": {permissions: {contents: write}}\n", "병합 키"},
+		{"겹친 키", persistLine, persistLine + "          \"persist-credential\\x73\": true\n", "겹친 키 persist-credentials"},
+		{"대소문자가 다른 겹친 키", persistLine, persistLine + "          Persist-Credentials: true\n", "겹친 키 Persist-Credentials"},
+		{"태그", topPermissions, "\npermissions:\n  contents: !!str read\n", "태그 !!str"},
+		{"키의 태그", e2eStart, e2eStart + "    !!binary cGVybWlzc2lvbnM=: {contents: write}\n", "태그 !!binary"},
+		{"글자가 아닌 키", e2eStart, e2eStart + "    ? [permissions]\n    : write\n", "글자가 아닌 키"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := loadWorkflow(replaceOnce(t, ci, tc.old, tc.new))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("오류 %v, 기대 %q", err, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct{ name, text string }{
+		{"둘째 문서", ci + "---\njobs: {}\n"},
+		{"빈 파일", ""},
+		{"매핑이 아닌 문서", "- jobs\n"},
+		{"깨진 YAML", "jobs: {\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := loadWorkflow(tc.text); err == nil {
+				t.Error("오류 없이 읽음")
+			}
+		})
+	}
+}
+
+func TestWorkflowPermissions(t *testing.T) {
+	const (
+		top = "최상위 권한은 contents: read 하나여야 함"
+		job = "e2e job이 권한을 따로 정함"
+	)
+	testWorkflowProblems(t, permissionProblems, []workflowCase{
+		{"job", e2eStart, e2eStart + "    permissions:\n      contents: write\n", job},
+		{"job의 이스케이프", e2eStart, e2eStart + "    \"\\x70ermissions\": {contents: write}\n", job},
+		{"job의 따옴표 키", e2eStart, e2eStart + "    'permissions': {contents: write}\n", job},
+		{"job의 쓰기 전체", e2eStart, e2eStart + "    permissions: write-all\n", job},
+		{"job의 흐름 표기", "\njobs:\n", "\njobs:\n  x: {runs-on: a, permissions: {contents: write}}\n", "x job이 권한을 따로 정함"},
+		{"check job", checkStart, checkStart + "    permissions: write-all\n", "check job이 권한을 따로 정함"},
+		{"매핑이 아닌 jobs", "\njobs:\n", "\njobs: []\nx:\n", "jobs가 매핑이 아님"},
+		{"최상위 없음", topPermissions, "\n", top},
+		{"최상위 쓰기 전체", topPermissions, "\npermissions: write-all\n", top},
+		{"최상위 쓰기", topPermissions, "\npermissions: {contents: write}\n", top},
+		{"최상위의 다른 권한", topPermissions, topPermissions + "  \"id-toke\\x6e\": write\n", top},
+		{"최상위의 다른 이름", topPermissions, "\npermissions: {actions: read}\n", top},
+	})
+}
+
+func TestE2EJobCheckoutDropsToken(t *testing.T) {
+	const (
+		kept     = "checkout이 토큰을 남김"
+		checkout = "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+	)
+	testWorkflowProblems(t, checkoutProblems, []workflowCase{
+		{"이스케이프와 주석", persistLine, "          \"persist-credential\\x73\": true\n          # persist-credentials: false\n", kept},
+		{"없음", persistLine, "", kept},
+		{"주석", persistLine, "          # persist-credentials: false\n", kept},
+		{"따옴표 키", persistLine, "          'persist-credentials': true\n", kept},
+		{"다른 입력의 여러 줄 값", persistLine, "          path: |\n            persist-credentials: false\n", kept},
+		{"둘째 checkout", installStep, "      - " + checkout + "\n" + installStep, kept},
+		{"흐름 표기", installStep, "      - {" + checkout + ", with: {persist-credentials: true}}\n" + installStep, kept},
+		{"이스케이프한 uses", installStep, "      - \"\\x75ses\": actions/checkout@main\n" + installStep, kept},
+		{"대문자 이름", installStep, "      - uses: Actions/Checkout@main\n" + installStep, kept},
+		{"하위 경로", installStep, "      - uses: actions/checkout/.@main\n" + installStep, kept},
+		{"checkout 없음", e2eStart, "\n  e2e: {}\n  other:\n", "e2e job에 checkout이 없음"},
+	})
 }
 
 const (
@@ -407,19 +657,12 @@ func bannedInE2E(ci string) ([]string, error) {
 }
 
 func TestE2EJobHasNoSecrets(t *testing.T) {
-	top, job := e2eJob(t)
 	found, err := bannedInE2E(readText(t, ciPath))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, banned := range found {
 		t.Errorf("e2e job에 %q가 있음", banned)
-	}
-	if !strings.Contains(top, "\npermissions:\n  contents: read") || strings.Contains(job, "permissions:") {
-		t.Error("e2e job의 권한은 최상위 contents: read만 씀")
-	}
-	if !strings.Contains(job, "persist-credentials: false") {
-		t.Error("checkout이 토큰을 남김")
 	}
 }
 
@@ -521,20 +764,29 @@ func TestBannedInE2ERejectsUnreadable(t *testing.T) {
 	}
 }
 
-var (
-	usesLine   = regexp.MustCompile(`(?m)^.*\buses["']?\s*:.*$`)
-	pinnedUses = regexp.MustCompile(`^\s*(- )?uses: [\w.-]+(/[\w.-]+)+@[0-9a-f]{40} # v\d+\.\d+\.\d+$`)
-)
+// 이름을 점으로 시작하지 않는다. ./로 시작하면 저장소 안의 액션이고 @ 뒤도 폴더 이름이다.
+var pinnedAction = regexp.MustCompile(`^\w[\w.-]*(/[\w.-]+)+@[0-9a-f]{40}$`)
 
-// unpinnedActions는 40자 커밋 SHA와 버전 주석이 없는 uses 줄을 돌려준다.
-func unpinnedActions(workflow string) []string {
+// unpinnedActions는 40자 커밋 SHA와 버전 주석이 없는 uses의 값을 돌려준다. 값은 YAML을 해석해 찾는다.
+// 버전 주석은 해석하면 사라져 값이 있는 줄의 원문에서 확인한다. 따옴표나 흐름 표기로 적은 줄도 거부한다.
+func unpinnedActions(workflow string) ([]string, error) {
+	root, err := loadWorkflow(workflow)
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(workflow, "\n")
 	var found []string
-	for _, line := range usesLine.FindAllString(workflow, -1) {
-		if !pinnedUses.MatchString(line) {
-			found = append(found, strings.TrimSpace(line))
+	for _, n := range descendants(root) {
+		uses := field(n, "uses")
+		if uses == nil {
+			continue
+		}
+		commented := regexp.MustCompile(`^ *(- )?uses: ` + regexp.QuoteMeta(uses.Value) + ` # v\d+\.\d+\.\d+$`)
+		if !pinnedAction.MatchString(uses.Value) || uses.Line > len(lines) || !commented.MatchString(lines[uses.Line-1]) {
+			found = append(found, fmt.Sprintf("%d행 %s", uses.Line, uses.Value))
 		}
 	}
-	return found
+	return found, nil
 }
 
 func TestWorkflowActionsPinned(t *testing.T) {
@@ -546,8 +798,12 @@ func TestWorkflowActionsPinned(t *testing.T) {
 		t.Fatal("워크플로가 없음")
 	}
 	for _, name := range files {
-		for _, line := range unpinnedActions(readText(t, name)) {
-			t.Errorf("%s: SHA로 고정하지 않은 액션: %s", name, line)
+		found, err := unpinnedActions(readText(t, name))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		for _, action := range found {
+			t.Errorf("%s: SHA로 고정하지 않은 액션: %s", name, action)
 		}
 	}
 }
@@ -558,8 +814,8 @@ func TestUnpinnedActions(t *testing.T) {
 		"      - uses: actions/checkout@" + sha + " # v7.0.1",
 		"        uses: github/codeql-action/init@" + sha + " # v4.0.0",
 	} {
-		if got := unpinnedActions("steps:\n" + line + "\n"); len(got) != 0 {
-			t.Errorf("고정한 액션을 거부함: %q", got)
+		if got, err := unpinnedActions("steps:\n" + line + "\n"); err != nil || len(got) != 0 {
+			t.Errorf("고정한 액션을 거부함: %q, %v", got, err)
 		}
 	}
 	for _, line := range []string{
@@ -573,57 +829,146 @@ func TestUnpinnedActions(t *testing.T) {
 		`      - "uses": actions/checkout@v4`,
 		"      - uses : actions/checkout@v4",
 		"      - uses: docker://alpine:3.22",
+		`      - "\x75ses": evil/action@main`,
+		`      - "\x75ses": evil/action@` + sha + " # v1.0.0",
+		`      - 'uses': actions/checkout@v4`,
+		"      - uses:\n          evil/action@main",
+		"      - {name: a, uses: actions/checkout@" + sha + "} # v7.0.1",
+		`      - uses: "evil/action@m\x61in" # v1.0.0`,
+		// YAML은 CR도 줄바꿈으로 세므로 값의 줄 번호가 LF로 나눈 줄 수보다 클 수 있다.
+		"      - name: a\r        uses: evil/action@" + sha + " # v1.0.0\r\r        with: {a: b}",
+		"      - name: a\r\r\r        uses: evil/action@" + sha,
+		"      - uses: ./evil/action@" + sha + " # v1.0.0",
+		"      - uses: evil/action@main\n        with:\n          a: |\n            uses: actions/checkout@" + sha + " # v7.0.1",
 	} {
-		if got := unpinnedActions("steps:\n" + line + "\n"); len(got) != 1 {
-			t.Errorf("고정하지 않은 액션을 놓침: %s", line)
+		if got, err := unpinnedActions("steps:\n" + line + "\n"); err != nil || len(got) != 1 {
+			t.Errorf("고정하지 않은 액션 하나를 찾지 못함: %s\n찾은 것 %q, %v", line, got, err)
 		}
 	}
 }
 
-// 증거에는 화면과 요청 원문이 들어가므로 모든 artifact에 30일 이하의 보관 기간을 둔다.
-func TestEvidenceRetention(t *testing.T) {
-	_, job := e2eJob(t)
-	found := regexp.MustCompile(`(?m)^      EVIDENCE_RETENTION_DAYS: (\d+)$`).FindAllStringSubmatch(job, -1)
-	if len(found) != 1 {
-		t.Fatalf("EVIDENCE_RETENTION_DAYS는 e2e job의 env에 한 번 정함, %d개", len(found))
+const retentionName = "EVIDENCE_RETENTION_DAYS"
+
+// retentionProblems는 e2e job의 artifact 보관 기간이 정한 범위를 벗어날 수 있는 자리를 돌려준다.
+func retentionProblems(root *yaml.Node) []string {
+	job := e2eNode(root)
+	uploads := actionSteps(job, "actions/upload-artifact")
+	if len(uploads) == 0 {
+		return []string{"e2e job에 artifact 업로드가 없음"}
 	}
-	if days, err := strconv.Atoi(found[0][1]); err != nil || days < 1 || days > 30 {
-		t.Errorf("보관 기간 %s일은 1~30 밖", found[0][1])
+	var problems []string
+	days := field(field(job, "env"), retentionName)
+	if days == nil {
+		return []string{retentionName + "가 e2e job의 env에 없음"}
 	}
-	uploads := strings.Count(job, "uses: actions/upload-artifact@")
-	limited := strings.Count(job, "\n          retention-days: ${{ env.EVIDENCE_RETENTION_DAYS }}\n")
-	if uploads == 0 || uploads != limited || strings.Count(job, "retention-days:") != limited {
-		t.Errorf("artifact 업로드 %d개 가운데 보관 기간을 정한 것 %d개", uploads, limited)
+	if n, err := strconv.Atoi(days.Value); err != nil || n < 1 || n > 30 {
+		problems = append(problems, fmt.Sprintf("보관 기간 %q는 1~30일이 아님", days.Value))
 	}
+	for _, step := range uploads {
+		if !isScalar(field(field(step, "with"), "retention-days"), "${{ env."+retentionName+" }}") {
+			problems = append(problems, "보관 기간을 정하지 않은 artifact")
+		}
+	}
+	// 단계의 env나 $GITHUB_ENV로 값을 바꾸면 업로드의 표현식이 바뀐 값을 읽는다.
+	mentions := 0
+	for _, n := range descendants(job) {
+		if strings.Contains(strings.ToUpper(n.Value), retentionName) {
+			mentions++
+		}
+	}
+	if len(problems) == 0 && mentions != 1+len(uploads) {
+		problems = append(problems, retentionName+"를 다른 자리에서도 씀")
+	}
+	return problems
 }
 
-var npmInstall = regexp.MustCompile(`(?m)^.*\bnpm\s+(?:ci|i|install)\b.*$`)
+// 증거에는 화면과 요청 원문이 들어가므로 모든 artifact에 30일 이하의 보관 기간을 둔다.
+func TestEvidenceRetention(t *testing.T) {
+	const (
+		unlimited = "보관 기간을 정하지 않은 artifact"
+		again     = "EVIDENCE_RETENTION_DAYS를 다른 자리에서도 씀"
+	)
+	testWorkflowProblems(t, retentionProblems, []workflowCase{
+		{"30일 초과", retentionEnv, "      EVIDENCE_RETENTION_DAYS: 31\n", `보관 기간 "31"는 1~30일이 아님`},
+		{"0일", retentionEnv, "      EVIDENCE_RETENTION_DAYS: 0\n", `보관 기간 "0"는 1~30일이 아님`},
+		{"계산식", retentionEnv, "      EVIDENCE_RETENTION_DAYS: ${{ vars.X }}\n", `보관 기간 "${{ vars.X }}"는 1~30일이 아님`},
+		{"이스케이프한 이름", retentionEnv, "      # EVIDENCE_RETENTION_DAYS: 14\n      \"EVIDENCE_RETENTION_DAY\\x53\": 90\n", `보관 기간 "90"는 1~30일이 아님`},
+		{"env에 없음", retentionEnv, "", "EVIDENCE_RETENTION_DAYS가 e2e job의 env에 없음"},
+		{"보관 기간 없음", spansRetention, spansWith, unlimited},
+		{"이스케이프한 retention-days", spansRetention, spansWith + "          \"retention-day\\x73\": 90\n", unlimited},
+		{"이스케이프한 업로드", installStep, "      - {\"\\x75ses\": actions/upload-artifact@main, with: {path: a}}\n" + installStep, unlimited},
+		{"단계의 env", spansRetention, spansRetention + "        env:\n          \"EVIDENCE_RETENTION_DAY\\x53\": 90\n", again},
+		{"GITHUB_ENV", installStep, "      - run: echo EVIDENCE_RETENTION_DAYS=90 >> \"$GITHUB_ENV\"\n" + installStep, again},
+		{"업로드 없음", e2eStart, "\n  e2e: {}\n  other:\n", "e2e job에 artifact 업로드가 없음"},
+	})
+}
+
+var npmWord = regexp.MustCompile(`(?i)\bnpm\b`)
+
+// installProblems는 e2e job에서 정해진 설치 명령 하나 말고 npm을 쓰는 자리를 돌려준다.
+func installProblems(root *yaml.Node) []string {
+	const want = "npm ci --ignore-scripts"
+	job := e2eNode(root)
+	installs := 0
+	if steps := field(job, "steps"); steps != nil {
+		for _, step := range steps.Content {
+			if isScalar(field(step, "run"), want) {
+				installs++
+			}
+		}
+	}
+	mentions := 0
+	for _, n := range descendants(job) {
+		if npmWord.MatchString(n.Value) {
+			mentions++
+		}
+	}
+	if installs != 1 || mentions != 1 {
+		return []string{fmt.Sprintf("설치 단계 %d개, npm이 나오는 값 %d개", installs, mentions)}
+	}
+	return nil
+}
 
 // 설치 스크립트와 binding.gyp의 명령은 설치된 @playwright/test를 덮어쓸 수 있다.
 func TestE2EJobIgnoresInstallScripts(t *testing.T) {
-	_, job := e2eJob(t)
-	found := npmInstall.FindAllString(job, -1)
-	if len(found) != 1 || found[0] != "      - run: npm ci --ignore-scripts" {
-		t.Errorf("e2e job의 설치는 npm ci --ignore-scripts 한 번이어야 함, 찾은 것 %q", found)
+	testWorkflowProblems(t, installProblems, []workflowCase{
+		{"옵션 없음", installStep, "      - run: npm install\n", "설치 단계 0개, npm이 나오는 값 1개"},
+		{"설치 없음", installStep, "", "설치 단계 0개, npm이 나오는 값 0개"},
+		{"주석", installStep, "      # npm ci --ignore-scripts\n      - run: \"np\\x6d install\"\n", "설치 단계 0개, npm이 나오는 값 1개"},
+		{"이스케이프한 둘째 설치", installStep, installStep + "      - run: \"\\x6epm install\"\n", "설치 단계 1개, npm이 나오는 값 2개"},
+		{"줄을 나눈 둘째 설치", installStep, installStep + "      - run: \"n\\\n          pm install\"\n", "설치 단계 1개, npm이 나오는 값 2개"},
+		{"run이 아닌 자리", installStep, "      - name: npm ci --ignore-scripts\n        run: a\n", "설치 단계 0개, npm이 나오는 값 1개"},
+	})
+}
+
+// 직접 실행하면 승인되지 않은 TC의 테스트도 돈다.
+func directRunProblems(root *yaml.Node) []string {
+	var problems []string
+	for _, n := range descendants(e2eNode(root)) {
+		if found := regexp.MustCompile(`playwright\s+test`).FindString(n.Value); found != "" {
+			problems = append(problems, fmt.Sprintf("선택을 거치지 않고 %q를 실행함", found))
+		}
 	}
+	return problems
 }
 
 func TestE2EJobRunsSelectedOnly(t *testing.T) {
-	_, job := e2eJob(t)
+	job := e2eJob(t)
 	lint := strings.Index(job, "\n        run: go run ./cmd/uiqa tc lint\n")
 	run := strings.Index(job, "\n        run: go run ./cmd/uiqa run --run \"$UIQA_RUN_ID\" --seed-when-empty\n")
 	if lint < 0 || run < lint {
 		t.Error("e2e job은 uiqa tc lint 뒤에 uiqa run으로 테스트를 실행함")
 	}
-	// 직접 실행하면 승인되지 않은 TC의 테스트도 돈다.
-	if found := regexp.MustCompile(`playwright\s+test`).FindString(job); found != "" {
-		t.Errorf("e2e job이 선택을 거치지 않고 %q를 실행함", found)
-	}
+	const problem = `선택을 거치지 않고 "playwright test"를 실행함`
+	testWorkflowProblems(t, directRunProblems, []workflowCase{
+		{"직접 실행", installStep, installStep + "      - run: npx playwright test\n", problem},
+		{"이스케이프", installStep, installStep + "      - run: \"npx playwright\\x20test\"\n", problem},
+	})
 }
 
 // 실패한 TC를 한 번 더 돌리고 원인 후보를 남긴 뒤 artifact를 올린다. 다시 실행한 결과의 span도 남긴다.
 func TestE2EJobClassifiesFailures(t *testing.T) {
-	_, job := e2eJob(t)
+	job := e2eJob(t)
 	last := -1
 	for _, want := range []string{
 		"run: go run ./cmd/uiqa judge --run \"$UIQA_RUN_ID\"",
@@ -649,7 +994,7 @@ func TestE2EJobClassifiesFailures(t *testing.T) {
 
 // PR 실행은 증거를 모으기 전에 단언 보호 검사 결과를 실행 폴더에 남긴다. 위반(1)만 넘기고 나머지 코드는 실패다.
 func TestE2EJobKeepsGuardResult(t *testing.T) {
-	_, job := e2eJob(t)
+	job := e2eJob(t)
 	const step = `      - name: 단언 보호 검사 결과
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
