@@ -33,7 +33,7 @@
 
     git checkout 0123456789abcdef0123456789abcdef01234567
     cd e2e
-    npm ci
+    npm ci --ignore-scripts
     npx playwright test tests/order.spec.ts
 
 ## 증거

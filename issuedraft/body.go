@@ -118,7 +118,7 @@ func body(in Input) string {
 	line("- 실행 id: %s", span(in.Selection.RunID))
 
 	section("재현 방법")
-	commands := []string{"cd e2e", "npm ci", "npx playwright test tests/" + in.File}
+	commands := []string{"cd e2e", "npm ci --ignore-scripts", "npx playwright test tests/" + in.File}
 	if env.Commit != "" {
 		commands = append([]string{"git checkout " + env.Commit}, commands...)
 	}
