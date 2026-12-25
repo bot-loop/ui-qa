@@ -3,32 +3,111 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 )
 
-// limitFileSize는 fn이 도는 동안 n바이트를 넘는 파일 쓰기를 실패하게 한다.
-func limitFileSize(t *testing.T, n uint64, fn func()) {
-	t.Helper()
+// fileLimitEnv가 있으면 테스트 바이너리는 테스트 대신 그 바이트 상한에서 명령 하나를 실행한다.
+const fileLimitEnv = "UIQA_TEST_FILE_LIMIT"
+
+// exitLimitSetup은 명령을 실행하기 전의 실패다. uiqa의 종료 코드와 겹치지 않는다.
+const exitLimitSetup = 125
+
+func TestMain(m *testing.M) {
+	if limit, ok := os.LookupEnv(fileLimitEnv); ok {
+		// m.Run을 부르지 않으므로 go test의 testlog.txt를 쓰지 않는다.
+		os.Exit(runLimited(limit, os.Args[1:]))
+	}
+	m.Run()
+}
+
+// runLimited는 이 프로세스에 상한을 걸고 args의 명령을 실행한다.
+func runLimited(text string, args []string) (code int) {
+	fail := func(err error) int {
+		_, _ = fmt.Fprintf(os.Stderr, "파일 크기 상한: %v\n", err)
+		return exitLimitSetup
+	}
+	n, err := strconv.ParseUint(text, 10, 63)
+	if err != nil {
+		return fail(err)
+	}
 	var old syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &old); err != nil {
-		t.Fatal(err)
+		return fail(err)
+	}
+	// 부모가 상한을 건 채로 이 프로세스를 띄우면 부모의 testlog.txt도 상한에 걸린다.
+	if old.Cur <= n {
+		return fail(fmt.Errorf("부모에게서 받은 값이 이미 %d바이트", old.Cur))
 	}
 	limited := old
 	limited.Cur = n
 	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limited); err != nil {
-		t.Fatal(err)
+		return fail(err)
 	}
+	// go test -cover의 바이너리는 끝날 때 커버리지 파일을 쓴다.
 	defer func() {
 		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &old); err != nil {
-			t.Fatal(err)
+			code = fail(err)
 		}
 	}()
-	fn()
+	if len(args) > 0 && args[0] == "weekly" {
+		return weeklyReport(args[1:], os.Stdout, os.Stderr, weekEnd)
+	}
+	return run(context.Background(), args, os.Stdout, os.Stderr)
+}
+
+func fileLimit(t *testing.T) syscall.Rlimit {
+	t.Helper()
+	var limit syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
+		t.Fatal(err)
+	}
+	return limit
+}
+
+// execLimited는 n바이트를 넘는 파일 쓰기가 실패하는 하위 프로세스에서 명령을 실행한다.
+func execLimited(t *testing.T, n int64, args ...string) (int, string) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	cmd := osexec.CommandContext(t.Context(), self, args...)
+	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", fileLimitEnv, n))
+	cmd.Stderr = &stderr
+	before := fileLimit(t)
+	err = cmd.Run()
+	if after := fileLimit(t); after != before {
+		t.Errorf("테스트 프로세스의 상한이 %+v에서 %+v로 바뀜", before, after)
+	}
+	var exit *osexec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	return cmd.ProcessState.ExitCode(), stderr.String()
+}
+
+// wantWriteFailure는 명령이 상한 때문에 message로 끝났는지 확인한다.
+func wantWriteFailure(t *testing.T, code int, stderr, message string) {
+	t.Helper()
+	if code != exitStore {
+		t.Fatalf("종료 코드 %d: %s", code, stderr)
+	}
+	if !strings.HasPrefix(stderr, message+": ") || !strings.Contains(stderr, syscall.EFBIG.Error()) ||
+		strings.Count(stderr, "\n") != 1 {
+		t.Errorf("표준 오류 %q, 기대 %q와 %q가 든 한 줄", stderr, message, syscall.EFBIG.Error())
+	}
 }
 
 // noOutput은 path와 그 폴더의 임시 파일이 없는지 확인한다.
@@ -46,12 +125,8 @@ func noOutput(t *testing.T, path string) {
 func TestWeeklyCommandWriteFailure(t *testing.T) {
 	weekFolder(t)
 	const out = "docs/reports/2026-W50.md"
-	var code int
-	var stderr string
-	limitFileSize(t, 10, func() { code, _, stderr = weeklyAt(weekEnd, "--out", out) })
-	if code != exitStore {
-		t.Fatalf("종료 코드 %d: %s", code, stderr)
-	}
+	code, stderr := execLimited(t, 10, "weekly", "--week", "2026-W50", "--runs", "runs", "--out", out)
+	wantWriteFailure(t, code, stderr, "보고를 쓰지 못함")
 	noOutput(t, out)
 
 	// 남은 파일이 없으므로 그대로 다시 실행할 수 있다.
@@ -66,23 +141,16 @@ func TestWeeklyCommandWriteFailure(t *testing.T) {
 func TestMutateCommandWriteFailure(t *testing.T) {
 	judgeRun(t, openLine, spec{"demo-open", "passed"})
 	writeFile(t, openPath, openExpect)
-	var code int
-	var stderr string
-	limitFileSize(t, 10, func() { code, _, stderr = exec("mutate", "--run", "r1") })
-	if code != exitStore {
-		t.Fatalf("종료 코드 %d: %s", code, stderr)
-	}
+	code, stderr := execLimited(t, 10, "mutate", "--run", "r1")
+	wantWriteFailure(t, code, stderr, "결과를 쓰지 못함")
 	noOutput(t, "out/r1/mutation.json")
 }
 
 func TestMutateCommandDocWriteFailure(t *testing.T) {
 	// 뒤집은 것이 없으면 mutation.json이 문서보다 작아, 그 사이의 상한에서 문서 쓰기만 실패한다.
 	judgeRun(t, openLine)
-	mutateDoc := func() (int, string) {
-		code, _, stderr := exec("mutate", "--run", "r1", "--doc", "mutation.md")
-		return code, stderr
-	}
-	if code, stderr := mutateDoc(); code != exitUndecidable {
+	args := []string{"mutate", "--run", "r1", "--doc", "mutation.md"}
+	if code, _, stderr := exec(args...); code != exitUndecidable {
 		t.Fatalf("상한 없이: 종료 코드 %d: %s", code, stderr)
 	}
 	size := func(path string) int64 {
@@ -102,12 +170,8 @@ func TestMutateCommandDocWriteFailure(t *testing.T) {
 		}
 	}
 
-	var code int
-	var stderr string
-	limitFileSize(t, uint64(limit), func() { code, stderr = mutateDoc() })
-	if code != exitStore {
-		t.Fatalf("종료 코드 %d: %s", code, stderr)
-	}
+	code, stderr := execLimited(t, limit, args...)
+	wantWriteFailure(t, code, stderr, "문서를 쓰지 못함")
 	if got := size("out/r1/mutation.json"); got != limit {
 		t.Errorf("mutation.json %d바이트, 기대 %d", got, limit)
 	}
