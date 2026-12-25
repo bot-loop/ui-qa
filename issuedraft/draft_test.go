@@ -165,7 +165,7 @@ func TestBuildCommandValues(t *testing.T) {
 			t.Errorf("%q, %q: %v", c.commit, c.file, err)
 			continue
 		}
-		want := "    git checkout " + c.commit + "\n    cd e2e\n    npm ci\n    npx playwright test tests/" + c.file + "\n"
+		want := "    git checkout " + c.commit + "\n    cd e2e\n    npm ci --ignore-scripts\n    npx playwright test tests/" + c.file + "\n"
 		if !strings.Contains(string(d.Content), want) {
 			t.Errorf("%q가 없음:\n%s", want, d.Content)
 		}
