@@ -96,6 +96,6 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	case "ask":
 		return ask(ctx, dir, stdout)
 	default:
-		return score(dir, stdout)
+		return score(ctx, dir, stdout)
 	}
 }

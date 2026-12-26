@@ -142,6 +142,22 @@ func TestFrontFaults(t *testing.T) {
 			t.Errorf("%v, 로그 %s", err, &log)
 		}
 	})
+	// 본문이 있는 요청도 끊으면 바로 놓는다. 놓지 않으면 서버를 닫는 데 hangTime이 걸린다.
+	t.Run("net-drop_release", func(t *testing.T) {
+		u, err := url.Parse(s.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		dropping := httptest.NewServer(Front(u, "net-drop", CartAdd, 502, nil))
+		if _, _, err := send(t, dropping.URL, CartAdd, pencil); !errors.Is(err, context.DeadlineExceeded) {
+			t.Error(err)
+		}
+		dropping.Close()
+		if took := time.Since(start); took > hangTime/2 {
+			t.Errorf("서버를 닫는 데 %s", took)
+		}
+	})
 	// 응답만 늦는 장애에서는 제품이 처리한 기록이 남는다. 제품이 멈춘 app-hang과 다른 점이다.
 	t.Run("net-delay", func(t *testing.T) {
 		log.Reset()

@@ -109,6 +109,18 @@ func (o outcome) failed() bool {
 	return o.result.Verdict == judge.Fail || o.result.Verdict == judge.Undecidable
 }
 
+// setupFor는 사례의 결함 가운데 product나 environment로 고른 쪽만 넣는다.
+func setupFor(c failurecause.Case, product, environment bool) setup {
+	s := setup{Point: c.Point, Status: c.Status}
+	if product && c.Cause == triage.Product {
+		s.Defect = c.Fault
+	}
+	if environment && c.Cause == triage.Environment {
+		s.Fault = c.Fault
+	}
+	return s
+}
+
 // attempt는 TC 하나를 결함을 넣거나 뺀 채로 한 번 돌린다.
 func (l lab) attempt(ctx context.Context, runID string, c failurecause.Case, product, environment bool) (outcome, error) {
 	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
@@ -118,13 +130,8 @@ func (l lab) attempt(ctx context.Context, runID string, c failurecause.Case, pro
 		return outcome{}, fmt.Errorf("모르는 결함: %s", c.Fault)
 	}
 	raw := filepath.Join(l.dir, "out", runID, "_raw")
-	s := setup{Point: c.Point, Status: c.Status, Facts: filepath.Join(raw, "facts.jsonl")}
-	if product && c.Cause == triage.Product {
-		s.Defect = c.Fault
-	}
-	if environment && c.Cause == triage.Environment {
-		s.Fault = c.Fault
-	}
+	s := setupFor(c, product, environment)
+	s.Facts = filepath.Join(raw, "facts.jsonl")
 	if f.Kind {
 		s.Upstream = podURL
 		if err := deploy(ctx, s); err != nil {

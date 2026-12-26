@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +31,15 @@ func check(ctx context.Context, only string, kind bool, stdout io.Writer) error 
 	if err != nil {
 		return err
 	}
+	n := 0
+	return checkFaults(only, kind, stdout, func(c failurecause.Case, broken bool) (outcome, error) {
+		n++
+		return l.attempt(ctx, fmt.Sprintf("k%d", n), c, broken, broken)
+	})
+}
+
+// checkFaults는 결함 없는 실행과 결함마다의 실행을 attempt에 맡기고 결과를 확인한다.
+func checkFaults(only string, kind bool, stdout io.Writer, attempt func(c failurecause.Case, broken bool) (outcome, error)) error {
 	bad := 0
 	show := func(name string, ok bool, detail string) error {
 		mark := "확인"
@@ -39,11 +49,6 @@ func check(ctx context.Context, only string, kind bool, stdout io.Writer) error 
 		}
 		_, err := fmt.Fprintf(stdout, "%s %s: %s\n", mark, name, detail)
 		return err
-	}
-	n := 0
-	attempt := func(c failurecause.Case, broken bool) (outcome, error) {
-		n++
-		return l.attempt(ctx, fmt.Sprintf("k%d", n), c, broken, broken)
 	}
 	if only == "" {
 		// 결함이 없는데 실패하면 아래의 실패도 결함 탓인지 알 수 없다. Pod도 결함을 빼고 띄워 본다.
@@ -78,6 +83,7 @@ func check(ctx context.Context, only string, kind bool, stdout io.Writer) error 
 				tries = maxTries
 			}
 			var last outcome
+			var err error
 			for range tries {
 				if last, err = attempt(c, true); err != nil {
 					return err
@@ -122,6 +128,12 @@ type meta struct {
 	Cases          int    `json:"cases"`
 }
 
+// errDirty는 커밋하지 않은 변경이 있는 것이다. 어떤 판으로 쟀는지 남길 수 없다.
+var errDirty = errors.New("커밋하지 않은 변경이 있음. 기준, 규칙, 프롬프트를 먼저 커밋해야 함")
+
+// errChanged는 모으기 시작한 뒤에 기준이나 코드가 바뀐 것이다.
+var errChanged = errors.New("모을 때와 기준이나 커밋이 다름. 새 폴더에 처음부터 모아야 함")
+
 // committed는 기준 파일이 커밋한 그대로인지 확인하고 그 커밋을 돌려준다.
 func committed(ctx context.Context) (criteria, head string, err error) {
 	dirty, err := command(ctx, nil, "git", "status", "--porcelain")
@@ -129,13 +141,19 @@ func committed(ctx context.Context) (criteria, head string, err error) {
 		return "", "", err
 	}
 	if dirty != "" {
-		return "", "", errors.New("커밋하지 않은 변경이 있음. 기준, 규칙, 프롬프트를 먼저 커밋해야 함")
+		return "", "", errDirty
 	}
 	if criteria, err = command(ctx, nil, "git", "log", "-1", "--format=%H", "--", criteriaPath); err != nil {
 		return "", "", err
 	}
 	head, err = command(ctx, nil, "git", "rev-parse", "HEAD")
 	return strings.TrimSpace(criteria), strings.TrimSpace(head), err
+}
+
+// finished는 앞에서 이미 모았거나 뺀 사례인지 본다. 뺀 사례를 실패할 때까지 되풀이하면 뺀 수가 뜻을 잃는다.
+func finished(id string, done []failurecause.Case, skipped []unfailed) bool {
+	return slices.ContainsFunc(done, func(d failurecause.Case) bool { return d.ID == id }) ||
+		slices.ContainsFunc(skipped, func(u unfailed) bool { return u.Dropped && u.Case == id })
 }
 
 // collect는 사례마다 증거를 모으고 규칙의 판정(조건 A)을 남긴다. 멈췄다 다시 부르면 이어서 한다.
@@ -163,17 +181,22 @@ func collect(ctx context.Context, dir string, kind bool, stdout io.Writer) error
 	if err != nil {
 		return err
 	}
+	unfailedPath := filepath.Join(dir, "unfailed.jsonl")
+	skipped, err := load[unfailed](unfailedPath)
+	if err != nil {
+		return err
+	}
 	for i, c := range plan {
-		if slices.ContainsFunc(done, func(d failurecause.Case) bool { return d.ID == c.ID }) {
+		if finished(c.ID, done, skipped) {
 			continue
 		}
-		in, answer, unfailed, err := l.gather(ctx, c, criteria.VersionReruns)
+		in, answer, runs, err := l.gather(ctx, c, criteria.VersionReruns)
 		if err != nil {
 			return fmt.Errorf("%d번째 사례: %w", i+1, err)
 		}
-		if unfailed > 0 {
+		if runs > 0 {
 			// 실패하지 않은 실행은 표본에서 빼지만 수를 남긴다.
-			if err := appendJSON(filepath.Join(dir, "unfailed.jsonl"), map[string]any{"fault": c.Fault, "runs": unfailed}); err != nil {
+			if err := appendJSON(unfailedPath, unfailed{c.ID, c.Fault, runs, in == nil}); err != nil {
 				return err
 			}
 		}
@@ -211,9 +234,27 @@ func sameMeta(path string, m meta) error {
 		return writeFile(path, data)
 	}
 	if err == nil && string(old) != string(data) {
-		err = fmt.Errorf("%s: 앞 실행과 기준이나 커밋이 다름. 새 폴더에 모아야 함", path)
+		err = fmt.Errorf("%s: %w", path, errChanged)
 	}
 	return err
+}
+
+// readMeta는 증거를 모은 기록을 읽는다. run을 하지 않은 폴더면 오류다.
+func readMeta(dir string) (meta, error) {
+	var m meta
+	data, err := os.ReadFile(filepath.Join(dir, "meta.json"))
+	if err != nil {
+		return m, err
+	}
+	return m, json.Unmarshal(data, &m)
+}
+
+// unfailed는 실패하지 않아 표본에서 뺀 실행이다.
+type unfailed struct {
+	Case    string `json:"case"`
+	Fault   string `json:"fault"`
+	Runs    int    `json:"runs"`
+	Dropped bool   `json:"dropped"` // maxTries번 모두 실패하지 않아 사례까지 뺌
 }
 
 // gather는 사례 하나를 처음 실행, 다시 실행, 버전 비교 순서로 돌린다. 끝내 실패하지 않으면 in이 nil이다.
@@ -287,6 +328,32 @@ func load[T any](path string) ([]T, error) {
 	return out, nil
 }
 
+// errMaxCalls는 모델 호출이 사람이 정한 상한을 넘는 것이다.
+var errMaxCalls = errors.New("모델 호출 상한")
+
+// call은 모델을 부르기 직전에 남기는 기록이다. 실패한 호출도 상한에 들어간다.
+type call struct {
+	Case      string                 `json:"case"`
+	Condition failurecause.Condition `json:"condition"`
+	Try       int                    `json:"try"`
+}
+
+// askModel은 모델 명령을 빈 폴더에서 실행한다. 명령이 저장소와 정답, 앞 호출이 남긴 파일을 보지 못하게 한다.
+func askModel(ctx context.Context, name []string, prompt string) (answer string, err error) {
+	empty, err := os.MkdirTemp("", "fc-judge")
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(empty)) }()
+	cmd := runner.Command(ctx, name[0], name[1:]...)
+	cmd.Dir, cmd.Stdin = empty, strings.NewReader(prompt)
+	raw, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("모델 명령: %w", err)
+	}
+	return string(raw), nil
+}
+
 // ask는 저장한 증거를 조건 B, C, D로 모델에 묻는다. 멈췄다 다시 부르면 이어서 한다.
 func ask(ctx context.Context, dir string, stdout io.Writer) error {
 	criteria, err := failurecause.LoadCriteria(criteriaPath)
@@ -296,6 +363,18 @@ func ask(ctx context.Context, dir string, stdout io.Writer) error {
 	cases, err := load[failurecause.Case](filepath.Join(dir, "truth.jsonl"))
 	if err != nil {
 		return err
+	}
+	// 다른 기준, 프롬프트, 규칙으로 얻은 답이 섞이지 않게 모을 때와 같은 커밋에서만 묻는다.
+	m, err := readMeta(dir)
+	if err != nil {
+		return err
+	}
+	now := m
+	if now.CriteriaCommit, now.Commit, err = committed(ctx); err != nil {
+		return err
+	}
+	if now != m {
+		return fmt.Errorf("%s: %w", dir, errChanged)
 	}
 	path := filepath.Join(dir, "answers.jsonl")
 	answers, err := load[failurecause.Answer](path)
@@ -330,31 +409,25 @@ func ask(ctx context.Context, dir string, stdout io.Writer) error {
 			}
 		}
 	}
-	asked := 0
-	for _, a := range answers {
-		if a.Condition != failurecause.RulesOnly {
-			asked++
-		}
-	}
-	// 도중에 상한에 걸리면 일부만 판정한 조건이 남아 시작하기 전에 확인한다.
-	if total := asked + len(jobs); total > criteria.MaxCalls {
-		return fmt.Errorf("호출 %d번이 상한 %d번을 넘음", total, criteria.MaxCalls)
-	}
-	// 모델 명령이 저장소와 정답을 읽지 못하게 빈 폴더에서 실행한다.
-	empty, err := os.MkdirTemp("", "fc-judge")
+	callsPath := filepath.Join(dir, "calls.jsonl")
+	calls, err := load[call](callsPath)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(empty) }() // 명령이 파일을 남겼으면 지우지 않고 둔다
+	// 도중에 상한에 걸리면 일부만 판정한 조건이 남아 시작하기 전에 확인한다.
+	if len(calls)+len(jobs) > criteria.MaxCalls {
+		return fmt.Errorf("%w: 이미 부른 %d번(실패 포함)에 남은 %d번을 더하면 상한 %d번을 넘음. 모델을 부르지 않음",
+			errMaxCalls, len(calls), len(jobs), criteria.MaxCalls)
+	}
 	for i, j := range jobs {
-		cmd := runner.Command(ctx, criteria.JudgeCommand[0], criteria.JudgeCommand[1:]...)
-		cmd.Dir, cmd.Stdin = empty, strings.NewReader(j.prompt)
-		start := time.Now()
-		raw, err := cmd.Output()
-		if err != nil {
-			return fmt.Errorf("모델 명령: %w", err)
+		if err := appendJSON(callsPath, call{j.a.Case, j.a.Condition, j.a.Try}); err != nil {
+			return err
 		}
-		j.a.TookMs, j.a.Raw = time.Since(start).Milliseconds(), string(raw)
+		start := time.Now()
+		if j.a.Raw, err = askModel(ctx, criteria.JudgeCommand, j.prompt); err != nil {
+			return err
+		}
+		j.a.TookMs = time.Since(start).Milliseconds()
 		if j.a.Cause, err = failurecause.ParseCause(j.a.Raw); err != nil {
 			j.a.Cause, j.a.Invalid = triage.Unclassified, true
 		}
@@ -368,9 +441,21 @@ func ask(ctx context.Context, dir string, stdout io.Writer) error {
 	return nil
 }
 
-// score는 저장한 정답과 판정만으로 지표를 다시 계산한다.
-func score(dir string, stdout io.Writer) error {
+// score는 저장한 정답과 판정만으로 지표를 다시 계산한다. 코드가 바뀌어도 되지만 기준은 모을 때와 같아야 한다.
+func score(ctx context.Context, dir string, stdout io.Writer) error {
 	criteria, err := failurecause.LoadCriteria(criteriaPath)
+	if err != nil {
+		return err
+	}
+	m, err := readMeta(dir)
+	if err != nil {
+		return err
+	}
+	// 결과를 본 뒤 허용값을 고치지 못하게 한다.
+	if _, err := command(ctx, nil, "git", "diff", "--quiet", m.CriteriaCommit, "--", criteriaPath); err != nil {
+		return fmt.Errorf("%s: %w: %w", criteriaPath, errChanged, err)
+	}
+	skipped, err := load[unfailed](filepath.Join(dir, "unfailed.jsonl"))
 	if err != nil {
 		return err
 	}
@@ -387,8 +472,15 @@ func score(dir string, stdout io.Writer) error {
 		return err
 	}
 	text := failurecause.Markdown(cases, scores)
+	left, short := sample(m, criteria.PerCause, cases, skipped)
+	text += left
 	text += fmt.Sprintf("\n### 기준과 비교\n\n- 허용값: 제품 버그 오판율 %.1f%%, 배포를 괜히 막은 비율 %.1f%%\n",
 		100**criteria.MaxMiss, 100**criteria.MaxBlock)
+	if len(short) > 0 {
+		text += "- 판정하지 않음. 표본이 모자람: " + strings.Join(short, ", ") + "\n"
+		_, err = io.WriteString(stdout, text)
+		return err
+	}
 	for _, c := range failurecause.Conditions {
 		if s, ok := scores[c]; ok {
 			verdict := "못 미침"
@@ -400,4 +492,36 @@ func score(dir string, stdout io.Writer) error {
 	}
 	_, err = io.WriteString(stdout, text)
 	return err
+}
+
+// sample은 표본에서 뺀 수를 적고, 기준과 비교하기에 모자란 까닭을 돌려준다.
+func sample(m meta, perCause int, cases []failurecause.Case, skipped []unfailed) (text string, short []string) {
+	runs, dropped := map[string]int{}, map[string]int{}
+	total := 0
+	for _, u := range skipped {
+		runs[u.Fault] += u.Runs
+		if u.Dropped {
+			dropped[u.Fault]++
+			total++
+		}
+	}
+	text = fmt.Sprintf("\n### 표본\n\n- 계획 %d건, 모은 사례 %d건, 끝내 실패하지 않아 뺀 사례 %d건\n", m.Cases, len(cases), total)
+	for _, f := range slices.Sorted(maps.Keys(runs)) {
+		text += fmt.Sprintf("- %s: 실패하지 않아 뺀 실행 %d번, 뺀 사례 %d건\n", f, runs[f], dropped[f])
+	}
+	if done := len(cases) + total; done < m.Cases {
+		short = append(short, fmt.Sprintf("계획 %d건 가운데 %d건만 실행함", m.Cases, done))
+	}
+	for _, cause := range []triage.Cause{triage.Product, triage.Environment} {
+		n := 0
+		for _, c := range cases {
+			if c.Cause == cause {
+				n++
+			}
+		}
+		if n < perCause {
+			short = append(short, fmt.Sprintf("%s %d건(기준 %d건)", cause, n, perCause))
+		}
+	}
+	return text, short
 }

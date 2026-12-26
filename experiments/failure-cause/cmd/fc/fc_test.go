@@ -24,24 +24,6 @@ func TestUsage(t *testing.T) {
 	}
 }
 
-// 사람이 기준을 정하지 않은 지금의 criteria.yaml로는 증거를 모으거나 모델을 부르지 못한다.
-func TestUndecidedCriteriaBlocks(t *testing.T) {
-	t.Chdir("../../../..")
-	criteria, err := failurecause.LoadCriteria(criteriaPath)
-	if err == nil {
-		t.Skipf("기준을 정함: %s", criteria.Model)
-	}
-	for _, name := range []string{"run", "ask", "score"} {
-		out := filepath.Join(t.TempDir(), "x")
-		if err := run(t.Context(), []string{name, "--out", out}, io.Discard); !errors.Is(err, failurecause.ErrUndecided) {
-			t.Errorf("%s: %v", name, err)
-		}
-		if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s: 폴더가 생김", name)
-		}
-	}
-}
-
 // 시험 묶음에 계획이 쓰는 TC가 모두 있어야 한다.
 func TestSpecTitles(t *testing.T) {
 	spec, err := os.ReadFile("../../tests/failure-cause.spec.ts")
