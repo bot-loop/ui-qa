@@ -41,13 +41,19 @@ func check(ctx context.Context, only string, kind bool, stdout io.Writer) error 
 		return err
 	}
 	n := 0
-	attempt := func(c failurecause.Case) (outcome, error) {
+	attempt := func(c failurecause.Case, broken bool) (outcome, error) {
 		n++
-		return l.attempt(ctx, fmt.Sprintf("k%d", n), c, true, true)
+		return l.attempt(ctx, fmt.Sprintf("k%d", n), c, broken, broken)
 	}
-	if only == "" && !kind {
+	if only == "" {
+		// 결함이 없는데 실패하면 아래의 실패도 결함 탓인지 알 수 없다. Pod도 결함을 빼고 띄워 본다.
+		base := failurecause.Case{}
+		if kind {
+			base = failurecause.Case{Fault: "pod-leak", Cause: triage.Product}
+		}
 		for _, tc := range []string{"fc-cart", "fc-order", "fc-pair"} {
-			o, err := attempt(failurecause.Case{TC: tc})
+			base.TC = tc
+			o, err := attempt(base, false)
 			if err != nil {
 				return err
 			}
@@ -73,7 +79,7 @@ func check(ctx context.Context, only string, kind bool, stdout io.Writer) error 
 			}
 			var last outcome
 			for range tries {
-				if last, err = attempt(c); err != nil {
+				if last, err = attempt(c, true); err != nil {
 					return err
 				}
 				if last.failed() {
@@ -86,6 +92,9 @@ func check(ctx context.Context, only string, kind bool, stdout io.Writer) error 
 				return err
 			}
 			detail := fmt.Sprintf("%d번 가운데 %d번 실패, 로그 %d줄, 사실 %d개", tries, failed, len(last.log), len(last.facts))
+			for _, fact := range last.facts {
+				detail += fmt.Sprintf(", %s(%s)", fact.What, fact.Detail)
+			}
 			if len(leaks) > 0 {
 				detail += ", 정답이 샘: " + strings.Join(leaks, ", ")
 			}
