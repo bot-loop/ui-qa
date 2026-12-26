@@ -31,16 +31,36 @@ var bareNpmCI = map[string][]string{
 
 var (
 	// npm과 ci 사이의 옵션, 줄 잇기, ci의 별칭도 찾는다.
-	npmCI = regexp.MustCompile(`\bnpm(?:[\s\\]+-[^\s\\]+(?:[\s\\]+[^\s\\-][^\s\\]*)?)*[\s\\]+(?:ci|ic|clean-install|install-clean|isntall-clean)\b`)
+	npmCI = npmCommand(ciVerbs)
+	// 문서에서는 ci가 아닌 설치 명령도 찾는다. 긴 이름을 앞에 둬 install-test가 install에서 끊기지 않게 한다.
+	npmAnyInstall = npmCommand(`install-ci-test|install-test|clean-install-test|` + ciVerbs +
+		`|install|isntall|isntal|isnta|isnt|instal|insta|inst|ins|in|i|add|cit|sit|it|` +
+		`update|upgrade|udpate|up|dedupe|ddp|link|ln|rebuild|rb|audit[\s\\]+fix`)
 	// 옵션은 명령 바로 뒤에 둔다. 주석이나 다음 명령에 있는 옵션은 효력이 없다.
 	ignoresScripts = regexp.MustCompile(`^ --ignore-scripts(?:[^\w=-]|$)`)
 	// 뒤에 오는 반대 옵션이 앞의 --ignore-scripts를 이긴다.
 	allowsScripts = regexp.MustCompile(`--no-ignore-scripts\b|--ignore-scripts(?:=|[\s\\]+)["']?false\b`)
 )
 
-// unsafeNpmCI는 설치 스크립트를 막지 않는 npm ci를 "줄 번호: 줄"로 돌려준다.
+// ciVerbs는 npm ci와 별칭이다.
+const ciVerbs = `clean-install|install-clean|isntall-clean|ci|ic`
+
+func npmCommand(verbs string) *regexp.Regexp {
+	return regexp.MustCompile(`\bnpm(?:[\s\\]+-[^\s\\]+(?:[\s\\]+[^\s\\-][^\s\\]*)?)*[\s\\]+(?:` + verbs + `)\b`)
+}
+
+// installCommand는 name에서 찾을 설치 명령이다. 문서(.md)의 명령은 사람이 복사해 실행하므로 모든 설치 명령을 찾는다.
+// 코드는 막는 사례와 설명에 다른 설치 명령을 적으므로 npm ci만 찾는다.
+func installCommand(name string) *regexp.Regexp {
+	if strings.EqualFold(filepath.Ext(name), ".md") {
+		return npmAnyInstall
+	}
+	return npmCI
+}
+
+// unsafeInstall은 command에 걸리고 설치 스크립트를 막지 않는 명령을 "줄 번호: 줄"로 돌려준다.
 // exempt의 문구는 정확히 한 번 있어야 하고 검사에서 뺀다.
-func unsafeNpmCI(text string, exempt []string) []string {
+func unsafeInstall(command *regexp.Regexp, text string, exempt []string) []string {
 	var found []string
 	for _, e := range exempt {
 		if n := strings.Count(text, e); n != 1 {
@@ -54,7 +74,7 @@ func unsafeNpmCI(text string, exempt []string) []string {
 		line, _, _ := strings.Cut(text[start:], "\n")
 		found = append(found, fmt.Sprintf("%d: %s", strings.Count(text[:at], "\n")+1, line))
 	}
-	for _, m := range npmCI.FindAllStringIndex(text, -1) {
+	for _, m := range command.FindAllStringIndex(text, -1) {
 		if !ignoresScripts.MatchString(text[m[1]:]) {
 			report(m[0])
 		}
@@ -63,6 +83,15 @@ func unsafeNpmCI(text string, exempt []string) []string {
 		report(m[0])
 	}
 	return found
+}
+
+func unsafeNpmCI(text string, exempt []string) []string {
+	return unsafeInstall(npmCI, text, exempt)
+}
+
+// unsafeInFile은 추적 파일 name의 내용에서 설치 스크립트를 막지 않는 명령을 돌려준다.
+func unsafeInFile(name, text string) []string {
+	return unsafeInstall(installCommand(name), text, bareNpmCI[name])
 }
 
 // 문서와 이슈 초안의 명령은 사람이 복사해 자기 컴퓨터에서 실행한다.
@@ -99,8 +128,8 @@ func TestTrackedNpmCIIgnoresScripts(t *testing.T) {
 			t.Error(err)
 			continue
 		}
-		for _, p := range unsafeNpmCI(string(b), bareNpmCI[name]) {
-			t.Errorf("%s:%s\nnpm ci 바로 뒤에 --ignore-scripts를 붙임", name, p)
+		for _, p := range unsafeInFile(name, string(b)) {
+			t.Errorf("%s:%s\n설치 명령 바로 뒤에 --ignore-scripts를 붙임", name, p)
 		}
 	}
 }
@@ -151,6 +180,49 @@ func TestUnsafeNpmCI(t *testing.T) {
 
 	if got := unsafeNpmCI("a\nnpm ci --ignore-scripts\nnpm ci # b\n", nil); !slices.Equal(got, []string{"3: npm ci # b"}) {
 		t.Errorf("찾은 줄 %q", got)
+	}
+}
+
+// 문서는 ci가 아닌 설치 명령도 거부하고 코드는 npm ci만 거부한다.
+func TestUnsafeInstallByFile(t *testing.T) {
+	for _, verb := range []string{
+		"install", "i", "add", "in", "ins", "inst", "insta", "instal", "isnt", "isnta", "isntal", "isntall",
+		"install-test", "it", "install-ci-test", "cit", "clean-install-test", "sit",
+		"update", "up", "upgrade", "udpate", "dedupe", "ddp", "link", "ln", "rebuild", "rb", "audit fix",
+		"ci", "ic", "clean-install", "install-clean", "isntall-clean",
+	} {
+		for _, name := range []string{"a.md", "docs/a.MD"} {
+			text := "(cd e2e && npm " + verb + ")"
+			if got := unsafeInFile(name, text); len(got) != 1 {
+				t.Errorf("%s: %q에서 찾은 것 %q", name, text, got)
+			}
+			text = "(cd e2e && npm " + verb + " --ignore-scripts)"
+			if got := unsafeInFile(name, text); len(got) != 0 {
+				t.Errorf("%s: %q를 거부함: %q", name, text, got)
+			}
+		}
+	}
+	for _, text := range []string{
+		"npm --prefix e2e install",
+		"npm \\\n  install",
+		"npm install --package-lock-only",
+		"npm install @playwright/test --ignore-scripts",
+		"npm install --ignore-scripts=false",
+	} {
+		if got := unsafeInFile("a.md", text); len(got) == 0 {
+			t.Errorf("%q를 놓침", text)
+		}
+	}
+	for _, text := range []string{"npm init", "npm run install", "npm 설정 파일", "npm items", "pnpm install"} {
+		if got := unsafeInFile("a.md", text); len(got) != 0 {
+			t.Errorf("%q를 거부함: %q", text, got)
+		}
+	}
+	if got := unsafeInFile("a_test.go", "npm install"); len(got) != 0 {
+		t.Errorf("코드의 npm install을 거부함: %q", got)
+	}
+	if got := unsafeInFile("a.go", "npm ci"); len(got) != 1 {
+		t.Errorf("코드의 npm ci를 놓침: %q", got)
 	}
 }
 
