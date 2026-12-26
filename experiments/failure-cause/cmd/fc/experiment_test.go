@@ -54,7 +54,7 @@ func commit(t *testing.T, path, text string) {
 	git(t, "commit", "-q", "-m", "x")
 }
 
-// inRepo는 기준만 커밋한 임시 저장소로 옮긴다.
+// inRepo는 기준과 실행 파일에 든 프롬프트를 커밋한 임시 저장소로 옮긴다.
 func inRepo(t *testing.T, criteria string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -67,6 +67,8 @@ func inRepo(t *testing.T, criteria string) {
 	git(t, "init", "-q")
 	write(t, ".gitignore", "/out/\n")
 	git(t, "add", ".gitignore")
+	write(t, promptPath, failurecause.PromptTemplate())
+	git(t, "add", promptPath)
 	commit(t, criteriaPath, criteria)
 }
 
@@ -229,7 +231,7 @@ func TestAskModelIsolated(t *testing.T) {
 	t.Setenv("GH_TOKEN", "secret")
 	t.Setenv("GITHUB_TOKEN", "secret")
 	for range 2 {
-		got, err := askModel(t.Context(), []string{"sh", "-c", `cat; echo "|$GH_TOKEN|$GITHUB_TOKEN|$(ls -A)|"; touch left`}, "글")
+		got, err := askModel(t.Context(), []string{"sh", "-c", `cat; echo "|$GH_TOKEN|$GITHUB_TOKEN|$(ls -A)|"; touch left`}, nil, "글")
 		if err != nil || got != "글||||\n" {
 			t.Errorf("%q, %v", got, err)
 		}
