@@ -9,9 +9,34 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
+
+// syncBuffer는 서버가 쓰는 동안 테스트가 읽어도 되는 로그다.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func (s *syncBuffer) Reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.b.Reset()
+}
 
 func shop(t *testing.T, log io.Writer, defect string, at Point) *httptest.Server {
 	t.Helper()
@@ -42,13 +67,13 @@ const pencil = `{"item_id":1,"quantity":1}`
 
 func TestAppDefects(t *testing.T) {
 	t.Run("none", func(t *testing.T) {
-		var log bytes.Buffer
+		var log syncBuffer
 		if status, _, err := send(t, shop(t, &log, "", CartAdd).URL, CartAdd, pencil); err != nil || status != 201 {
 			t.Errorf("%d, %v", status, err)
 		}
 	})
 	t.Run("app-5xx", func(t *testing.T) {
-		var log bytes.Buffer
+		var log syncBuffer
 		s := shop(t, &log, "app-5xx", CartAdd)
 		if status, _, err := send(t, s.URL, CartAdd, pencil); err != nil || status != 503 || !strings.Contains(log.String(), `"status":503`) {
 			t.Errorf("%d, %v, 로그 %s", status, err, &log)
@@ -60,6 +85,18 @@ func TestAppDefects(t *testing.T) {
 	t.Run("app-hang", func(t *testing.T) {
 		if _, _, err := send(t, shop(t, io.Discard, "app-hang", CartView).URL, CartView, ""); !errors.Is(err, context.DeadlineExceeded) {
 			t.Error(err)
+		}
+	})
+	// 테스트가 끊으면 본문이 있는 요청도 바로 놓는다. 놓지 않으면 서버를 닫는 데 hangTime이 걸린다.
+	t.Run("app-hang_body", func(t *testing.T) {
+		start := time.Now()
+		s := httptest.NewServer(App(io.Discard, "app-hang", CartAdd, 503, nil))
+		if _, _, err := send(t, s.URL, CartAdd, pencil); !errors.Is(err, context.DeadlineExceeded) {
+			t.Error(err)
+		}
+		s.Close()
+		if took := time.Since(start); took > hangTime/2 {
+			t.Errorf("서버를 닫는 데 %s", took)
 		}
 	})
 	t.Run("app-crash", func(t *testing.T) {
@@ -87,7 +124,7 @@ func front(t *testing.T, target, fault string, at Point, kill func()) string {
 }
 
 func TestFrontFaults(t *testing.T) {
-	var log bytes.Buffer
+	var log syncBuffer
 	s := shop(t, &log, "", CartAdd)
 
 	if status, _, err := send(t, front(t, s.URL, "", CartAdd, nil), CartAdd, pencil); err != nil || status != 201 {
@@ -95,20 +132,20 @@ func TestFrontFaults(t *testing.T) {
 	}
 	t.Run("net-5xx", func(t *testing.T) {
 		log.Reset()
-		if status, _, err := send(t, front(t, s.URL, "net-5xx", CartAdd, nil), CartAdd, pencil); err != nil || status != 502 || log.Len() != 0 {
+		if status, _, err := send(t, front(t, s.URL, "net-5xx", CartAdd, nil), CartAdd, pencil); err != nil || status != 502 || log.String() != "" {
 			t.Errorf("%d, %v, 로그 %s", status, err, &log)
 		}
 	})
 	t.Run("net-drop", func(t *testing.T) {
 		log.Reset()
-		if _, _, err := send(t, front(t, s.URL, "net-drop", CartAdd, nil), CartAdd, pencil); !errors.Is(err, context.DeadlineExceeded) || log.Len() != 0 {
+		if _, _, err := send(t, front(t, s.URL, "net-drop", CartAdd, nil), CartAdd, pencil); !errors.Is(err, context.DeadlineExceeded) || log.String() != "" {
 			t.Errorf("%v, 로그 %s", err, &log)
 		}
 	})
 	// 응답만 늦는 장애에서는 제품이 처리한 기록이 남는다. 제품이 멈춘 app-hang과 다른 점이다.
 	t.Run("net-delay", func(t *testing.T) {
 		log.Reset()
-		if _, _, err := send(t, front(t, s.URL, "net-delay", CartAdd, nil), CartAdd, pencil); !errors.Is(err, context.DeadlineExceeded) || log.Len() == 0 {
+		if _, _, err := send(t, front(t, s.URL, "net-delay", CartAdd, nil), CartAdd, pencil); !errors.Is(err, context.DeadlineExceeded) || log.String() == "" {
 			t.Errorf("%v, 로그 %s", err, &log)
 		}
 	})

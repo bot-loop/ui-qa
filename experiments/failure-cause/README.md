@@ -22,7 +22,7 @@
 
 ## 실행
 
-저장소 루트에서 실행. `e2e/`에서 `npm ci`와 `npx playwright install chromium`을 먼저 함
+저장소 루트에서 실행. `e2e/`에서 `npm ci --ignore-scripts`와 `npx playwright install chromium`을 먼저 함
 
 ```sh
 go build -o out/fc ./experiments/failure-cause/cmd/fc

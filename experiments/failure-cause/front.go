@@ -1,6 +1,7 @@
 package failurecause
 
 import (
+	"bytes"
 	"io"
 	"math/rand/v2"
 	"net"
@@ -36,7 +37,7 @@ func Front(target *url.URL, fault string, at Point, status int, kill func()) htt
 			case "app-killed":
 				kill()
 			case "net-reset":
-				if rand.IntN(2) == 0 {
+				if rand.Float64() < resetRate {
 					reset(w)
 					return
 				}
@@ -44,7 +45,9 @@ func Front(target *url.URL, fault string, at Point, status int, kill func()) htt
 				http.Error(w, http.StatusText(status), status)
 				return
 			case "net-drop":
-				hold(r)
+				if err := buffer(r); err == nil {
+					hold(r)
+				}
 				return
 			}
 		}
@@ -52,11 +55,20 @@ func Front(target *url.URL, fault string, at Point, status int, kill func()) htt
 	})
 }
 
-// hold는 테스트가 포기할 때까지 기다린다.
-func hold(r *http.Request) {
+// buffer는 본문을 미리 읽어 둔다. net/http는 본문을 끝까지 읽은 뒤에야 끊긴 연결을 Context로 알린다.
+func buffer(r *http.Request) error {
+	body, err := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	return err
+}
+
+// hold는 테스트가 포기할 때까지 기다린다. hangTime이 지나도록 기다리고 있으면 true다.
+func hold(r *http.Request) bool {
 	select {
 	case <-r.Context().Done():
+		return false
 	case <-time.After(hangTime):
+		return true
 	}
 }
 

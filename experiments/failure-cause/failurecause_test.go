@@ -110,11 +110,11 @@ func TestLeaks(t *testing.T) {
 
 func TestParseCause(t *testing.T) {
 	for raw, want := range map[string]triage.Cause{
-		`{"cause":"product","reason":"x"}`:                 triage.Product,
-		"```json\n{\"cause\": \"flaky\"}\n```\n":           triage.Flaky,
-		`원인은 product입니다`:                                    "",
-		`{"cause":"infra"}`:                                "",
-		`{"cause":"product"} {"cause":"environment"}`:      "",
+		`{"cause":"product","reason":"x"}`:               triage.Product,
+		"```json\n{\"cause\": \"flaky\"}\n```\n":         triage.Flaky,
+		`원인은 product입니다`:                                 "",
+		`{"cause":"infra"}`:                              "",
+		`{"cause":"product"} {"cause":"environment"}`:    "",
 		"생각해 보면\n```json\n{\"cause\": \"product\"}\n```": "",
 	} {
 		if got, err := ParseCause(raw); got != want || (err == nil) != (want != "") {

@@ -60,7 +60,7 @@ func newLab(dir, expectDir string) (lab, error) {
 		return l, err
 	}
 	if _, err := os.Stat(modules); err != nil {
-		return l, fmt.Errorf("e2e/에서 npm ci를 먼저 실행해야 함: %w", err)
+		return l, fmt.Errorf("e2e/에서 npm ci --ignore-scripts를 먼저 실행해야 함: %w", err)
 	}
 	e2e := filepath.Join(l.dir, "e2e")
 	if err := os.RemoveAll(e2e); err != nil {
