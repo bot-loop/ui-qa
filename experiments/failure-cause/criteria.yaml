@@ -1,0 +1,16 @@
+# 사람만 고침. 모두 정하고 decided를 true로 바꿔 커밋하기 전에는 본 실험이 시작되지 않음.
+decided: false
+
+# 사람이 정할 것
+max_product_miss:     # 제품 버그 오판율의 허용값. 0~1
+max_false_block:      # 배포를 괜히 막은 비율의 허용값. 0~1
+model: ""             # 모델 이름과 판
+judge_command: []     # 표준 입력으로 글을 받고 표준 출력으로 답하는 명령
+max_calls: 0          # 모델을 부르는 횟수의 상한
+expect: ""            # 사람이 확정한 fc-*.yaml 기대값 폴더
+
+# 이슈 #63의 설계에서 온 값
+per_cause: 60
+seed: 63
+repeats: 3
+version_reruns: 3
