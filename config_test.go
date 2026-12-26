@@ -903,9 +903,10 @@ func TestEvidenceRetention(t *testing.T) {
 	})
 }
 
-var npmWord = regexp.MustCompile(`(?i)\bnpm\b`)
+// packageManagerWord는 패키지를 설치할 수 있는 명령의 이름이다.
+var packageManagerWord = regexp.MustCompile(`(?i)\b(npm|yarn|yarnpkg|pnpm|pnpx|bun|bunx|corepack)\b`)
 
-// installProblems는 e2e job에서 정해진 설치 명령 하나 말고 npm을 쓰는 자리를 돌려준다.
+// installProblems는 e2e job에서 정해진 설치 명령 하나 말고 패키지 관리자를 쓰는 자리를 돌려준다.
 func installProblems(root *yaml.Node) []string {
 	const want = "npm ci --ignore-scripts"
 	job := e2eNode(root)
@@ -919,25 +920,37 @@ func installProblems(root *yaml.Node) []string {
 	}
 	mentions := 0
 	for _, n := range descendants(job) {
-		if npmWord.MatchString(n.Value) {
+		if packageManagerWord.MatchString(n.Value) {
 			mentions++
 		}
 	}
 	if installs != 1 || mentions != 1 {
-		return []string{fmt.Sprintf("설치 단계 %d개, npm이 나오는 값 %d개", installs, mentions)}
+		return []string{fmt.Sprintf("설치 단계 %d개, 패키지 관리자가 나오는 값 %d개", installs, mentions)}
 	}
 	return nil
 }
 
 // 설치 스크립트와 binding.gyp의 명령은 설치된 @playwright/test를 덮어쓸 수 있다.
 func TestE2EJobIgnoresInstallScripts(t *testing.T) {
+	const second = "설치 단계 1개, 패키지 관리자가 나오는 값 2개"
 	testWorkflowProblems(t, installProblems, []workflowCase{
-		{"옵션 없음", installStep, "      - run: npm install\n", "설치 단계 0개, npm이 나오는 값 1개"},
-		{"설치 없음", installStep, "", "설치 단계 0개, npm이 나오는 값 0개"},
-		{"주석", installStep, "      # npm ci --ignore-scripts\n      - run: \"np\\x6d install\"\n", "설치 단계 0개, npm이 나오는 값 1개"},
-		{"이스케이프한 둘째 설치", installStep, installStep + "      - run: \"\\x6epm install\"\n", "설치 단계 1개, npm이 나오는 값 2개"},
-		{"줄을 나눈 둘째 설치", installStep, installStep + "      - run: \"n\\\n          pm install\"\n", "설치 단계 1개, npm이 나오는 값 2개"},
-		{"run이 아닌 자리", installStep, "      - name: npm ci --ignore-scripts\n        run: a\n", "설치 단계 0개, npm이 나오는 값 1개"},
+		{"옵션 없음", installStep, "      - run: npm install\n", "설치 단계 0개, 패키지 관리자가 나오는 값 1개"},
+		{"설치 없음", installStep, "", "설치 단계 0개, 패키지 관리자가 나오는 값 0개"},
+		{"주석", installStep, "      # npm ci --ignore-scripts\n      - run: \"np\\x6d install\"\n", "설치 단계 0개, 패키지 관리자가 나오는 값 1개"},
+		{"이스케이프한 둘째 설치", installStep, installStep + "      - run: \"\\x6epm install\"\n", "설치 단계 1개, 패키지 관리자가 나오는 값 2개"},
+		{"줄을 나눈 둘째 설치", installStep, installStep + "      - run: \"n\\\n          pm install\"\n", "설치 단계 1개, 패키지 관리자가 나오는 값 2개"},
+		{"run이 아닌 자리", installStep, "      - name: npm ci --ignore-scripts\n        run: a\n", "설치 단계 0개, 패키지 관리자가 나오는 값 1개"},
+		{"yarn", installStep, installStep + "      - run: yarn install\n", second},
+		{"yarnpkg", installStep, installStep + "      - run: yarnpkg\n", second},
+		{"pnpm", installStep, installStep + "      - run: pnpm install\n", second},
+		{"pnpx", installStep, installStep + "      - run: pnpx a\n", second},
+		{"bun", installStep, installStep + "      - run: bun install\n", second},
+		{"bunx", installStep, installStep + "      - run: bunx a\n", second},
+		{"corepack", installStep, installStep + "      - run: corepack enable\n", second},
+		{"이스케이프한 다른 관리자", installStep, installStep + "      - run: \"\\x79arn\"\n", second},
+		{"대문자", installStep, installStep + "      - run: Yarn\n", second},
+		{"설치 액션", installStep, installStep + "      - uses: pnpm/action-setup@v4\n", second},
+		{"설치를 바꿈", installStep, "      - run: pnpm install\n", "설치 단계 0개, 패키지 관리자가 나오는 값 1개"},
 	})
 }
 

@@ -438,6 +438,8 @@ go test -race ./...
 
 ## 확인한 것과 못 한 것
 
+- 확인한 것(버전 갱신 절차): 저장소 사본에서 `@playwright/test`를 1.66.1에서 1.66.0으로 바꾸고 `npm install --ignore-scripts`를 돌리면 `package-lock.json`이 갱신되고 `init-agents`, `agentdefs`가 통과(macOS arm64, Node 22.17.0, npm 11.5.2, #90)
+- 못 한 것(설치 명령 검사): 문서는 npm의 설치 명령만 검사함. `yarn`, `pnpm`, `bun`의 문서 속 명령과 npm의 축약 입력(`npm upd` 등)은 찾지 않음
 - 확인한 것(healer 제한): Playwright 1.66.1 보고서의 skip·`test.fail`·`forbidOnly`·재시도 검사, 가짜 Agent·Tester를 쓴 `heal.Propose`의 `proposed`·`rejected` 경로(`go test -race ./...`, macOS arm64)
 - 확인한 것(heal 재실행 대상): 선택자만 바꾸는 가짜 런처와 실제 Playwright 1.66.1로 `uiqa heal` 실행. 제목의 대소문자나 태그만 다른 테스트가 있으면 아무 테스트도 실행하지 않고 3, 없으면 `proposed`(macOS arm64, 저장소 밖 임시 스크립트)
 - 못 한 것(healer): 실제 모델의 healer 실행, bot-guard 샌드박스 안 실행(bot-guard#15), `uiqa heal`을 실제 런처와 이어 끝까지 돌리기
