@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,6 +48,20 @@ func TestRejectsUnrecordedAnswers(t *testing.T) {
 			write(t, path, "")
 			for range calls {
 				if err := appendJSON(path, calls[0]); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+		// 같은 사례·조건·번호의 답이 겹쳐 기록보다 많아지면 거부한다. 답 14개에 호출 기록 10줄이고 남은 일이 있다.
+		"duplicated": func(t *testing.T, dir string) {
+			path := filepath.Join(dir, "answers.jsonl")
+			answers, err := load[failurecause.Answer](path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(answers, func(a failurecause.Answer) bool { return a.Condition != failurecause.RulesOnly })
+			for range 5 {
+				if err := appendJSON(path, answers[i]); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -129,6 +144,45 @@ func TestGatherResumesAfterInterrupt(t *testing.T) {
 				t.Error(err)
 			}
 		})
+	}
+}
+
+// 답 다시 쓰기는 원래 파일을 제자리에서 덮지 않는다. 하드링크에 앞의 내용이 남으면 새 파일로 바꾼 것이다.
+func TestRepairReplacesAnswers(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "answers.jsonl")
+	link := path + ".link"
+	// 정답이 없는 조건 A의 답이라 버리고 다시 쓴다.
+	const old = `{"case":"e0","condition":"A","try":1}` + "\n"
+	write(t, path, old)
+	if err := os.Link(path, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := repair(dir); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{path: "", link: old} {
+		if got, err := os.ReadFile(file); err != nil || string(got) != want {
+			t.Errorf("%s: %q, %v", filepath.Base(file), got, err)
+		}
+	}
+}
+
+// meta.json도 임시 파일 뒤 이름 바꾸기로 쓴다. 제자리에 쓰면 링크를 따라가 링크 대상이 생긴다.
+func TestMetaWrittenByRename(t *testing.T) {
+	dir := t.TempDir()
+	path, target := filepath.Join(dir, "meta.json"), filepath.Join(dir, "target")
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := sameMeta(path, meta{}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("meta.json: %v, %v", info, err)
+	}
+	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("링크 대상에 씀: %v", err)
 	}
 }
 
