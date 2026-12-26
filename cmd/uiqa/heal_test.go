@@ -22,17 +22,20 @@ func TestHealCommandPreconditions(t *testing.T) {
 }
 
 // healFixture는 실패한 실행 r1과 가짜 런처, npx를 두고 heal 인자와 npx 인자가 쌓이는 파일을 돌려준다.
-// 가짜 런처는 작업 사본의 선택자를 바꾼다. 가짜 npx는 --list에만 specs의 목록을 쓰고 보고서는 쓰지 않는다.
+// r1에는 실패한 demo-order와 통과한 demo-pass가 있다.
+// 가짜 런처는 받은 인자를 표준 출력에 쓰고 작업 사본의 선택자를 바꾼다. 가짜 npx는 --list에만 specs의 목록을 쓰고 보고서는 쓰지 않는다.
 func healFixture(t *testing.T, specs string) (args []string, calls string) {
 	t.Helper()
 	specRepo(t, "await page.locator('#a').click();\n")
 	writeFile(t, "out/r1/_raw/report.json", `{"config":{"version":"1.66.1"},"suites":[{"specs":[{"title":"t","file":"a.spec.ts",
-"tests":[{"annotations":[{"type":"tc","description":"demo-order"}],"expectedStatus":"passed","results":[{"status":"failed"}]}]}]}]}`)
+"tests":[{"annotations":[{"type":"tc","description":"demo-order"}],"expectedStatus":"passed","results":[{"status":"failed"}]}]},
+{"title":"p","file":"a.spec.ts",
+"tests":[{"annotations":[{"type":"tc","description":"demo-pass"}],"expectedStatus":"passed","results":[{"status":"passed"}]}]}]}]}`)
 	bin := t.TempDir()
 	launcher := filepath.Join(bin, "bot-guard")
 	calls = filepath.Join(bin, "calls")
 	for path, body := range map[string]string{
-		launcher: "echo \"await page.locator('#b').click();\" > tests/a.spec.ts\n",
+		launcher: "echo \"$@\"\necho \"await page.locator('#b').click();\" > tests/a.spec.ts\n",
 		filepath.Join(bin, "npx"): "echo \"$@\" >> " + calls + `
 case "$*" in *--list*)
   mkdir -p "$(dirname "$PLAYWRIGHT_JSON_OUTPUT_FILE")"
@@ -50,15 +53,19 @@ esac
 }
 
 const (
-	reportedSpec = `{"title":"t","file":"a.spec.ts","tests":[{"annotations":[{"type":"tc","description":"demo-order"}],"expectedStatus":"passed","results":[]}]}`
+	// reportedSpec은 보고서의 두 테스트다.
+	reportedSpec = `{"title":"t","file":"a.spec.ts","tests":[{"annotations":[{"type":"tc","description":"demo-order"}],"expectedStatus":"passed","results":[]}]},
+{"title":"p","file":"a.spec.ts","tests":[{"annotations":[{"type":"tc","description":"demo-pass"}],"expectedStatus":"passed","results":[]}]}`
 	// draftSpec은 보고서의 테스트와 제목의 대소문자만 다르다.
 	draftSpec = `{"title":"T","file":"a.spec.ts","tests":[{"annotations":[{"type":"tc","description":"demo-draft"}],"expectedStatus":"passed","results":[]}]}`
 
-	listCall = "--no-install playwright test --list --reporter=json --grep ^(?:chromium a\\.spec\\.ts t(?: @\\S+)*)$\n"
-	testCall = "--no-install playwright test --grep ^(?:chromium a\\.spec\\.ts t(?: @\\S+)*)$\n"
+	reportedGrep = "^(?:chromium a\\.spec\\.ts t(?: @\\S+)*|chromium a\\.spec\\.ts p(?: @\\S+)*)$"
+
+	listCall = "--no-install playwright test --list --reporter=json --grep " + reportedGrep + "\n"
+	testCall = "--no-install playwright test --grep " + reportedGrep + "\n"
 )
 
-// 수리 뒤 다시 실행은 실패한 실행의 보고서에 있는 테스트만 고른다.
+// 수리는 실패한 테스트만 맡기고, 수리 뒤 다시 실행은 통과한 것까지 보고서에 있는 테스트를 모두 고른다.
 func TestHealCommandRerunsReported(t *testing.T) {
 	args, calls := healFixture(t, reportedSpec)
 	// 가짜 npx는 보고서를 쓰지 않아 다시 실행의 확인에 실패한다.
@@ -68,6 +75,9 @@ func TestHealCommandRerunsReported(t *testing.T) {
 	}
 	if got, err := os.ReadFile(calls); err != nil || string(got) != listCall+testCall {
 		t.Errorf("인자 = %q, %v", got, err)
+	}
+	if !strings.Contains(stdout, "TC demo-order,") || strings.Contains(stdout, "demo-pass") {
+		t.Errorf("런처 인자가 든 출력 = %q", stdout)
 	}
 }
 

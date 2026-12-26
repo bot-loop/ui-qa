@@ -193,14 +193,47 @@ func TestGenerateMoves(t *testing.T) {
 	}
 }
 
-// 짧은 gap 인용은 그 문구를 포함한 단계를 모두 지우고 그 수를 남긴다.
-func TestGenerateCountsDroppedByShortGap(t *testing.T) {
+// 문서에 없거나 5자 미만인 gap 인용은 단계를 지우지 못한다. gap은 남는다.
+func TestGenerateKeepsStepsForUngroundedGap(t *testing.T) {
 	steps := good + `,{"text":"담기를 확인한다","quote":"상품마다 담기"}`
-	result, err := generate(t, spec(), Response{Text: answerWith(steps, `{"kind":"undefined","quote":"담기","question":"q"}`)})
+	for name, tt := range map[string]struct {
+		quote, left string
+		dropped     int
+	}{
+		"not_in_doc":       {"상품마다 담기 버튼이 있다고 지어낸 문장", "", 0},
+		"short":            {"담기", "담기", 0},
+		"four_runes":       {"마다 담", "마다 담", 0},
+		"four_runes_space": {" 마다  담 ", " 마다  담 ", 0},
+		"empty":            {"", "", 0},
+		"five_runes":       {"마다 담기", "마다 담기", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result, err := generate(t, spec(), Response{Text: answerWith(steps,
+				`{"kind":"undefined","quote":"`+tt.quote+`","question":"q"}`)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := result.Cases[0]
+			if result.Dropped != tt.dropped || result.Moved != 0 || len(c.Steps) != 2-tt.dropped {
+				t.Errorf("지운 수 %d, 옮긴 수 %d, 단계 %+v", result.Dropped, result.Moved, c.Steps)
+			}
+			if want := []testcase.Gap{{Kind: "undefined", Quote: tt.left, Question: "q"}}; !slices.Equal(c.Gaps, want) {
+				t.Errorf("gaps %+v", c.Gaps)
+			}
+		})
+	}
+}
+
+// 근거가 없는 gap이 섞여도 근거 있는 gap과 겹치는 단계는 지운다.
+func TestGenerateMixedGaps(t *testing.T) {
+	steps := good + `,{"text":"제한을 확인한다","quote":"많이 주문하면 제한한다"}`
+	result, err := generate(t, spec(), Response{Text: answerWith(steps,
+		`{"kind":"undefined","quote":"담기","question":"q"},{"kind":"undefined","quote":"많이 주문하면 제한한다","question":"q"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Dropped != 2 || result.Moved != 0 || len(result.Cases[0].Steps) != 0 {
+	c := result.Cases[0]
+	if result.Dropped != 1 || len(c.Steps) != 1 || c.Steps[0].Text != "연필을 담는다" || len(c.Gaps) != 2 {
 		t.Errorf("결과 %+v", result)
 	}
 }

@@ -39,7 +39,7 @@
 | `cmd/assertguard/` | 보호 경로 단언·skip 변경 검사 명령 `check`와 승인 확인 `gate` | 있음 |
 | `guard/` | 단언·skip 변경 검사 규칙, 수리 검사, 사람 승인 확인. 사례는 `guard/testdata/` | 있음 |
 | `.github/CODEOWNERS` | 화면 테스트, TC, 실행 선택, 검사기, `.github/`의 소유자 | 있음 |
-| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft`, `rerun`, `triage`, `mutate`, `weekly`, `issue-draft` 명령 | 있음 |
+| `cmd/uiqa/` | `report-check`, `judge`, `evidence`, `record`, `agentdefs`, `heal`, `tc lint`, `run`, `draft`, `rerun`, `triage`, `mutate`, `weekly`, `issue-draft`, `env-draft` 명령 | 있음 |
 | `report/` | Playwright JSON 보고서 읽기와 실행 문제 검사(skip, 빈 실행 등) | 있음 |
 | `agentdef/` | healer 정의에 제한을 넣는 변환 | 있음 |
 | `heal/` | 작업 사본에서 healer 실행, 수리 검사, 제안 저장 | 있음 |
@@ -47,7 +47,7 @@
 | `judge/` | 서버 로그 대조와 화면 비교 판정. 예시 기대값은 `judge/testdata/` | 있음 |
 | `evidence/` | TC별 trace, 영상, 서버 로그, 판정 보관 | 있음 |
 | `runrecord/` | TC 실행을 `record.Span`으로 만들어 JSON Lines에 남김 | 있음 |
-| `triage/` | 실패 원인 후보, 확정 파일 `triage/<주>.yaml`, 주간 분포 | 있음 |
+| `triage/` | 실패 원인 후보, 확정 파일 `triage/<주>.yaml`, 환경 버그 등록 파일 `triage/bugs/environment.yaml`, 주간 분포 | 있음 |
 | `weekly/` | 저장된 한 주의 실행 결과로 주간 보고 만들기. 합성 고정 자료는 `weekly/testdata/` | 있음 |
 | `issuedraft/` | 실패한 TC 하나의 `create_issue` 초안. ontology 정의의 사본과 합성 고정 자료는 `issuedraft/testdata/` | 있음 |
 | `docs/reports/` | 실제 실행의 주간 보고와 만드는 절차 | 절차만 있음 |
@@ -79,7 +79,7 @@ Node 버전은 `e2e/.node-version`. 데모 서버는 Playwright가 직접 띄움
 
 ```sh
 cd e2e
-npm ci
+npm ci --ignore-scripts
 npx playwright install chromium
 npx tsc --noEmit
 cd ..
@@ -114,7 +114,7 @@ go run ./cmd/uiqa draft --spec specs/<name>.md --response <파일> --bot-version
 - `--response`는 모델 응답 파일을 검사해 `tc/<id>.yaml` 초안(`status: draft`)을 만듦. `tc/`에 있는 id는 거부
 - 응답 파일은 `text`, `provider`, `request_model`, `response_model`, `input_tokens`, `output_tokens`, `truncated`. `text`의 모양은 `draft/prompt.md`
 - 근거 인용이 없거나 문서에 없는 단계, 앱에 없는 요청을 쓰는 단계는 `gaps`로 옮김. 규칙은 `docs/design/v0.2.md` #10 절
-- gap의 인용과 겹치는 단계는 지우고 그 수를 출력함. 문서의 제목에 없는 `section`은 응답 전체를 거부
+- gap의 인용과 겹치는 단계는 지우고 그 수를 출력함. 문서에 있는 5자 이상 인용만 비교함. 문서의 제목에 없는 `section`은 응답 전체를 거부
 - 실행마다 `record.Span` 한 줄(`bot.task_key`는 `ui-qa/draft/<name>`). 거부한 응답은 `failure`, `response_invalid`. `tc/`를 읽지 못하면 `failure`, `tc_unreadable`
 - 커밋과 PR은 사람이 함. 인용이 문서에 있어도 단계가 그 뜻과 맞는지는 사람이 확인함
 - 종료 코드: 0 초안을 만듦, 2 인자 오류·문서 형식이나 64KiB 초과, 3 응답을 쓸 수 없음·`tc/`를 읽지 못함, 4 파일이나 span 쓰기 실패(이번에 만든 TC 파일은 지움)
@@ -228,6 +228,7 @@ go run ./cmd/uiqa triage report --week 2026-W52 --runs <폴더> [--dir triage]
 
 - `rerun`은 `fail`과 `undecidable`인 TC를 한 번 더 실행하고 판정함. 건너뛴 TC는 뺌. 원래 판정은 그대로이고 CI도 실패로 끝남. 전체 상한 5분
 - `classify`는 아래 표를 위에서부터 보고 처음 맞는 줄을 후보로 정함. 맞은 규칙은 모두 `rules`에 남김. 오류는 첫 줄만 보고 `triage.json`에 문구를 넣지 않음
+- 환경 규칙이 맞은 실패에는 후보와 관계없이 증상 이름 `symptom`을 남김. 다시 실행해 통과한 실패도 같음. 묶는 데만 쓰고 후보를 바꾸지 않음
 
 | 규칙 | 조건 | 후보 |
 |---|---|---|
@@ -259,12 +260,30 @@ confirmed:
 - 보고는 확정 수와 미확정 후보 수를 다른 칸에 적고 더하지 않음. seed 실행과 다시 실행은 세지 않음
 - 종료 코드: 0, 1 `lint`가 오류를 찾음, 2 인자·주·확정 파일 오류나 없는 실패의 확정, 3 판정 결과·보고서·실행 폴더를 읽지 못함이나 그 주의 실행 0개, 4 `triage.json`이나 `selection.json`이 이미 있음
 
+## 환경 버그 추적
+
+환경 탓 실패도 고칠 버그로 다룸. 알아야 할 버그, 등록 파일 형식, 고치는 순서는 `docs/environment-bugs.md`
+
+```sh
+go run ./cmd/uiqa env-draft --week 2026-W52 --runs <폴더> --container <이슈 저장소> --repository <실행 저장소> \
+  [--dir triage] [--key <묶음> [--evidence-ref <객체 ID>] [--situation <파일>]]
+```
+
+- 대상: `environment`로 확정한 실패와, 확정 전이지만 환경 규칙이 맞은 실패. 판정이 `undecidable`이거나 다시 실행해 통과한 것도 들어감. 다른 원인으로 확정한 것은 뺌
+- TC마다가 아니라 묶음마다 초안 하나. 등록한 버그가 있으면 그 버그로, 없으면 같은 증상으로 묶음. 같은 증상의 원인이 같은지는 사람이 확인함
+- 증거 링크는 `--repository`의 실행 화면으로 만듦. 이슈를 올릴 `--container`와 다를 수 있음
+- 결과는 `out/_env/<주>/<묶음>/`의 `issue.json`, `body.md`. 게시하지 않음
+- 이슈가 있거나 고친 버그는 만들지 않음. 고친 뒤에 다시 났으면 재발 초안을 만듦
+- 증상도 버그도 모르는 실패는 묶지 못한 것으로 출력함. 확정 항목에 `bug`를 적으면 묶임
+- 종료 코드: 0, 2 인자·주·확정 파일·등록 파일 오류나 그 주에 없는 `--key`, 3 실행 자료를 읽지 못함·그 주의 실행 0개·넣을 수 없는 값, 4 폴더가 이미 있음, 쓰기 실패, 본문 65536바이트 초과
+
 ## 주간 보고
 
 저장소 루트에서 끝난 주를 대상으로 함. 모으기, 확정, 보고 절차는 `docs/reports/README.md`
 
 ```sh
-go run ./cmd/uiqa weekly --week 2026-W52 --runs <폴더> [--tc tc] [--triage triage/2026-W52.yaml] [--out docs/reports/2026-W52.md]
+go run ./cmd/uiqa weekly --week 2026-W52 --runs <폴더> [--tc tc] [--triage triage/2026-W52.yaml] \
+  [--env-bugs triage/bugs/environment.yaml] [--out docs/reports/2026-W52.md]
 ```
 
 | 지표 | 정의 |
@@ -274,12 +293,13 @@ go run ./cmd/uiqa weekly --week 2026-W52 --runs <폴더> [--tc tc] [--triage tri
 | flaky율 | 확정된 `flaky` 수 / TC 실행 수. `_run`의 확정은 TC 실행이 아니라 분자에서 뺌. 미확정 `flaky` 후보 수를 따로 적음 |
 | 단언 보호 위반 | 위반이 나온 실행 수 / 검사한 실행 수. `seed`와 `approved` 모두. 검사하지 않은 실행 수와 코드별 개수를 함께 적음. `단언-승인`으로 승인한 변경도 들어감 |
 | 실패 원인 분포 | 「실패 원인 분류」의 주간 분포. 확정과 후보를 다른 칸에 적음 |
+| 환경 버그 | 「환경 버그 추적」의 묶음별 횟수, 처음과 마지막 시각, 상태. 고치지 않은 버그는 이 주에 나지 않아도 적음. 고친 뒤에 다시 난 버그는 그 수를 적음 |
 | 에이전트 TC 비율 | `approved` TC 가운데 `agent`의 비율과 `draft` 수. 보고를 만든 때의 `tc/` 기준 |
 
 - 비율은 백분율(소수점 첫째 자리)과 분자, 분모를 함께 적음. 분모가 0이면 `계산하지 않음(0건)`
 - 보고에는 숫자, 실행 id, TC id, 위반 코드, 확정 항목의 `note`만 넣음. 로그와 화면 문구는 넣지 않음
 - 단언 보호 결과는 PR의 CI 실행이 `out/<실행 id>/assertguard.json`에 남김. 위반은 그 단계를 실패로 만들지 않음. push 실행은 「검사하지 않은 실행」
-- 종료 코드: 0, 2 인자·주·확정 파일·TC 파일 오류나 끝나지 않은 주, 3 그 주의 실행 0개나 실행 자료를 읽지 못함, 4 파일 쓰기 실패나 이미 있음
+- 종료 코드: 0, 2 인자·주·확정 파일·환경 버그 등록 파일·TC 파일 오류나 끝나지 않은 주, 3 그 주의 실행 0개나 실행 자료를 읽지 못함, 4 파일 쓰기 실패나 이미 있음
 
 ## 이슈 초안
 
@@ -315,10 +335,10 @@ go run ./cmd/uiqa mutate --run <실행 id> [--expect e2e/expect] [--doc <Markdow
 - 원래 기대값으로 `pass`인 TC만 잼. 나머지는 「재지 않은 TC」
 - 값 하나씩 뒤집음: 이벤트의 메서드·경로·상태·이름, `ordered: true`의 이웃한 두 이벤트 순서, 기준 화면의 색 반전과 단색 채우기
 - `detected`(판정 `fail`), `survived`(`pass`나 `needs_check`, 약한 기대값), `undecidable`
-- `--doc` 경로에 무언가 있거나 경로를 확인할 수 없으면 `mutation.json`도 쓰지 않음. 상위 폴더가 없는 경우는 `mutation.json`을 쓴 뒤 4
+- `--doc` 경로에 무언가 있거나 경로를 확인할 수 없으면 `mutation.json`도 쓰지 않고 4. 상위 폴더가 없을 때도 같고 폴더를 만들어 주지 않음
 - 결과는 `out/<실행 id>/mutation.json`. 뒤집은 값은 메모리에만 있고 기대값 파일은 고치지 않음
 - 살아남은 것은 `::warning::`으로 보고만 함. 고치는 일은 사람이 함
-- 종료 코드: 0, 2 인자나 기대값 오류, 3 보고서·로그를 읽지 못함, 재지 못한 TC가 있음, 뒤집은 것이 0개, 4 `mutation.json`이나 `--doc` 파일이 이미 있음, 쓰기 실패
+- 종료 코드: 0, 2 인자나 기대값 오류, 3 보고서·로그를 읽지 못함, 재지 못한 TC가 있음, 뒤집은 것이 0개, 4 `mutation.json`이나 `--doc` 파일이 이미 있음, `--doc`의 상위 폴더가 없음, 쓰기 실패
 - 시험 묶음의 측정 결과는 `docs/measurements/mutation.md`
 
 ## 단언 보호 검사
@@ -327,7 +347,7 @@ go run ./cmd/uiqa mutate --run <실행 id> [--expect e2e/expect] [--doc <Markdow
 go run ./cmd/assertguard check --base origin/main --head HEAD [--json <파일>]
 ```
 
-- merge-base와 head의 파일 내용을 비교. 보호 경로는 `e2e/tests/**`, `e2e/expect/**`, `e2e/playwright.config.ts`, `e2e/tsconfig.json`, npm 설정 파일(`e2e/package.json`, `e2e/package-lock.json`, `e2e/npm-shrinkwrap.json`, `e2e/.npmrc`, 저장소 루트의 `package.json`). `tc/**`는 승인 상태를 검사(`tc/README.md`는 제외)
+- merge-base와 head의 파일 내용을 비교. 보호 경로는 `e2e/tests/**`, `e2e/expect/**`, `e2e/playwright.config.ts`, `e2e/tsconfig.json`, npm 설정 파일(`e2e/package.json`, `e2e/package-lock.json`, `e2e/npm-shrinkwrap.json`, `e2e/.npmrc`, `e2e/binding.gyp`, 저장소 루트의 `package.json`). `tc/**`는 승인 상태를 검사(`tc/README.md`는 제외)
 - 결과 JSON(`violations`, `selectors`, `review`)은 stdout, `--json`을 주면 파일. 위반 요약은 stderr
 - 종료 코드: 0 통과, 1 위반, 2 인자 오류, 3 확인 실패(git 실패, 없는 커밋, 심볼릭 링크, 서브모듈), 4 결과 저장 실패
 - CI `e2e` job은 PR 실행에서 `check` 결과를 증거 artifact에 남김(주간 보고의 집계 자료). 병합을 막지 않음
@@ -413,7 +433,7 @@ golangci-lint run ./...
 go test -race ./...
 ```
 
-화면 테스트는 위 「화면 테스트」의 `npm ci`, `npx tsc --noEmit`, `uiqa tc lint`, `uiqa run`.
+화면 테스트는 위 「화면 테스트」의 `npm ci --ignore-scripts`, `npx tsc --noEmit`, `uiqa tc lint`, `uiqa run`.
 
 ## 확인한 것과 못 한 것
 
@@ -421,7 +441,7 @@ go test -race ./...
 - 확인한 것(heal 재실행 대상): 선택자만 바꾸는 가짜 런처와 실제 Playwright 1.66.1로 `uiqa heal` 실행. 제목의 대소문자나 태그만 다른 테스트가 있으면 아무 테스트도 실행하지 않고 3, 없으면 `proposed`(macOS arm64, 저장소 밖 임시 스크립트)
 - 못 한 것(healer): 실제 모델의 healer 실행, bot-guard 샌드박스 안 실행(bot-guard#15), `uiqa heal`을 실제 런처와 이어 끝까지 돌리기
 - 확인한 것: 데모 API 응답과 로그 형식(`go test -race ./...`, macOS arm64와 CI ubuntu), Chromium에서 담기, 장바구니, 주문 제출 흐름(저장소 밖 임시 스크립트로 한 번)
-- 확인한 것(단언 보호): `guard/testdata/`의 사례와 git 저장소 테스트(`go test -race ./...`, macOS arm64), seed 테스트 사본의 단언 삭제가 위반으로 나옴. 저장소 밖 사본에서 npm 설정 파일로 `@playwright/test`를 가리면 틀린 seed 단언이 통과하고(Playwright 1.66.1, npm 11.19.0) `check`는 `config_changed`로 1(#55)
+- 확인한 것(단언 보호): `guard/testdata/`의 사례와 git 저장소 테스트(`go test -race ./...`, macOS arm64), seed 테스트 사본의 단언 삭제가 위반으로 나옴. 저장소 밖 사본에서 npm 설정 파일로 `@playwright/test`를 가리면 틀린 seed 단언이 통과하고(Playwright 1.66.1, npm 11.19.0) `check`는 `config_changed`로 1(#55). `e2e/binding.gyp`로 `@playwright/test`를 덮어쓰면 `npm ci` 뒤 틀린 seed 단언이 통과하고, `npm ci --ignore-scripts` 뒤에는 실패함(Playwright 1.66.1, npm 11.5.2, Node 22.17.0). `check`는 `config_changed`로 1(#74)
 - `/`를 정하지 못하는 자리: 값 뒤의 줄 첫머리, `>`, 점 없는 `of`, `as` 뒤의 예약어 타입, 같은 줄의 `}` 다음. 같은 줄로 옮기거나 괄호로 감싸면 읽힘
 - 확인한 것(승인 확인): `httptest`로 흉내 낸 API 응답(`go test -race ./...`, macOS arm64)
 - 못 한 것(승인 확인): 실제 PR에서의 `gate` 실행, `contents: read` 토큰으로 PR·라벨 이벤트·저장소 활동 읽기, 필수 검사와 Code Owners 설정
@@ -443,6 +463,8 @@ go test -race ./...
 - 못 한 것(실패 분류): 후보가 맞는 비율(확정이 쌓여야 비교 가능), ubuntu 러너의 오류 문구, 실패가 있는 CI 실행의 다시 실행과 두 번째 `record`
 - 확인한 것(기대값 뒤집기): fixture 테스트(`go test -race ./...`, macOS arm64), 시험 묶음의 실제 Playwright 실행에서 28개를 뒤집어 27개를 잡음(`docs/measurements/mutation.md`)
 - 못 한 것(기대값 뒤집기): 승인된 TC의 결과(#14 뒤). spec 안의 `expect`가 약한지와 기대값에 적지 않은 이벤트는 이 측정으로 찾지 못함
+- 확인한 것(환경 버그 추적): 합성 고정 자료에서 같은 증상의 TC 3개가 초안 하나로 묶임, `undecidable`인 실패가 들어감, 고친 뒤 다시 난 버그가 주간 보고와 초안에 나옴(`go test -race ./...`, macOS arm64)
+- 못 한 것(환경 버그 추적): 실제 실행의 환경 실패로 묶음이 맞는지. 승인된 TC가 0개라 자료가 없음
 - 확인한 것(주간 보고): 합성 고정 자료의 집계와 보고, 명령의 종료 코드(`go test -race ./...`, macOS arm64). seed 실행의 CI artifact를 `gh run download`의 `-p`(맞는 artifact 1개), 전체(2개), `-n`으로 받은 세 폴더 모양을 `triage report`가 읽음
 - 못 한 것(주간 보고): 실제 1주 보고(`selection.json`을 남기는 실행이 한 주 쌓이고 사람이 원인을 확정해야 함). 「사람이 찾은 사용성 문제 수」는 이 저장소에 자료가 없어 넣지 않음
 - 확인한 것(이슈 초안): 합성 고정 자료의 초안과 종료 코드, 파라미터와 `create_issue` 정의 사본의 대조(`go test -race ./...`, macOS arm64)

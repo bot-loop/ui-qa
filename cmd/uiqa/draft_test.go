@@ -128,7 +128,7 @@ func TestDraftCommandUnreadableTCDirRecorded(t *testing.T) {
 }
 
 func TestDraftCommandReportsDroppedSteps(t *testing.T) {
-	draftRepo(t, strings.Replace(draftAnswer, `"quote":"많이 주문하면 제한한다"`, `"quote":"담기"`, 1))
+	draftRepo(t, strings.Replace(draftAnswer, `"quote":"많이 주문하면 제한한다"`, `"quote":"상품마다 담기"`, 1))
 	code, stdout, stderr := exec(draftArgs()...)
 	if code != exitOK || !strings.Contains(stdout, "gap 인용과 겹쳐 지운 단계 1개") {
 		t.Fatalf("종료 코드 %d: %s%s", code, stdout, stderr)

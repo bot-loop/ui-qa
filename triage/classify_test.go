@@ -77,6 +77,7 @@ func TestClassify(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			got.Failures[0].Symptom = "" // TestSymptom이 봄
 			want := []Failure{{TC: "demo-a", Verdict: judge.Fail, Candidate: c.cause, Rules: c.rules, Rerun: c.in.rerun}}
 			if !reflect.DeepEqual(got.Failures, want) || got.Version != 1 || got.RunID != "r1" {
 				t.Errorf("Classify() = %+v", got)

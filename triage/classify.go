@@ -33,6 +33,8 @@ type Failure struct {
 	Candidate Cause         `json:"candidate"`
 	Rules     []string      `json:"rules"`
 	Rerun     judge.Verdict `json:"rerun,omitempty"` // 다시 실행하지 않았으면 ""
+	// Symptom은 환경 규칙이 맞은 실패를 묶는 이름이다. 후보와 관계없이 남기고, 맞지 않았으면 ""다.
+	Symptom Symptom `json:"symptom,omitempty"`
 }
 
 // Classified는 out/<실행 id>/triage.json의 내용이다. 오류 문구는 넣지 않는다.
@@ -133,6 +135,7 @@ func Classify(runID string, results []judge.Result, tests []report.Test, rerun [
 			}
 			failure.Rules = append(failure.Rules, rule.name)
 		}
+		failure.Symptom = symptom(failure.Rules, f.errors)
 		out.Failures = append(out.Failures, failure)
 	}
 	return out, nil
