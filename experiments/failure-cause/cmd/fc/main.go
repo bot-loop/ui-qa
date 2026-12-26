@@ -22,7 +22,10 @@ const usage = `사용법: fc check [--only <결함 id>] [--kind]
        fc up
        fc down`
 
-const criteriaPath = "experiments/failure-cause/criteria.yaml"
+const (
+	criteriaPath = "experiments/failure-cause/criteria.yaml"
+	promptPath   = "experiments/failure-cause/prompt.md"
+)
 
 var errUsage = errors.New(usage)
 

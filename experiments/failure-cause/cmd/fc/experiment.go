@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -150,6 +151,18 @@ func committed(ctx context.Context) (criteria, head string, err error) {
 	return strings.TrimSpace(criteria), strings.TrimSpace(head), err
 }
 
+// errPrompt는 실행 파일에 든 프롬프트가 커밋한 것과 다른 것이다.
+var errPrompt = errors.New("실행 파일에 든 프롬프트가 커밋한 프롬프트와 다름. fc를 다시 빌드해야 함")
+
+// samePrompt는 바꾼 프롬프트로 빌드한 실행 파일을 막는다. 파일만 되돌리면 committed는 알 수 없다.
+func samePrompt(ctx context.Context) error {
+	text, err := command(ctx, nil, "git", "show", "HEAD:"+promptPath)
+	if err == nil && text != failurecause.PromptTemplate() {
+		err = errPrompt
+	}
+	return err
+}
+
 // finished는 앞에서 이미 모았거나 뺀 사례인지 본다. 뺀 사례를 실패할 때까지 되풀이하면 뺀 수가 뜻을 잃는다.
 func finished(id string, done []failurecause.Case, skipped []unfailed) bool {
 	return slices.ContainsFunc(done, func(d failurecause.Case) bool { return d.ID == id }) ||
@@ -166,6 +179,9 @@ func collect(ctx context.Context, dir string, kind bool, stdout io.Writer) error
 	if m.CriteriaCommit, m.Commit, err = committed(ctx); err != nil {
 		return err
 	}
+	if err := samePrompt(ctx); err != nil {
+		return err
+	}
 	faults := slices.DeleteFunc(slices.Clone(failurecause.Faults), func(f failurecause.Fault) bool { return f.Kind && !kind })
 	plan := failurecause.Plan(faults, criteria.PerCause, criteria.Seed)
 	m.Cases = len(plan)
@@ -174,6 +190,77 @@ func collect(ctx context.Context, dir string, kind bool, stdout io.Writer) error
 	}
 	l, err := newLab(filepath.Join(dir, "work"), criteria.Expect)
 	if err != nil {
+		return err
+	}
+	return gatherAll(dir, plan, func(c failurecause.Case) (*failurecause.Input, failurecause.Answer, int, error) {
+		return l.gather(ctx, c, criteria.VersionReruns)
+	}, stdout)
+}
+
+// gatherer는 사례 하나의 증거와 조건 A의 판정을 만든다. 끝내 실패하지 않으면 증거가 nil이다.
+type gatherer func(failurecause.Case) (in *failurecause.Input, a failurecause.Answer, unfailed int, err error)
+
+// repair는 앞 실행이 쓰다 끊긴 자리를 버린다. 정답이 없는 사례는 다시 모으므로 남은 조건 A의 답은 겹친다.
+func repair(dir string) error {
+	for _, name := range []string{"truth.jsonl", "answers.jsonl", "unfailed.jsonl"} {
+		if err := trimPartialLine(filepath.Join(dir, name)); err != nil {
+			return err
+		}
+	}
+	done, err := load[failurecause.Case](filepath.Join(dir, "truth.jsonl"))
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(dir, "answers.jsonl")
+	answers, err := load[failurecause.Answer](path)
+	if err != nil {
+		return err
+	}
+	var kept []byte
+	dropped := false
+	for _, a := range answers {
+		if a.Condition == failurecause.RulesOnly && !finished(a.Case, done, nil) {
+			dropped = true
+			continue
+		}
+		data, err := json.Marshal(a)
+		if err != nil {
+			return err
+		}
+		kept = append(append(kept, data...), '\n')
+	}
+	if !dropped {
+		return nil
+	}
+	return replaceFile(path, kept)
+}
+
+// trimPartialLine은 줄바꿈으로 끝나지 않은 마지막 줄을 버린다.
+func trimPartialLine(path string) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if end := bytes.LastIndexByte(data, '\n') + 1; end < len(data) {
+		return os.Truncate(path, int64(end))
+	}
+	return nil
+}
+
+// replaceFile은 쓰다 끊겨도 앞의 내용이나 새 내용 가운데 하나가 남게 쓴다.
+func replaceFile(path string, data []byte) error {
+	if err := writeFile(path+".tmp", data); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
+}
+
+// gatherAll은 계획한 사례 가운데 남은 것을 모은다.
+func gatherAll(dir string, plan []failurecause.Case, gather gatherer, stdout io.Writer) error {
+	if err := repair(dir); err != nil {
 		return err
 	}
 	truth := filepath.Join(dir, "truth.jsonl")
@@ -190,7 +277,7 @@ func collect(ctx context.Context, dir string, kind bool, stdout io.Writer) error
 		if finished(c.ID, done, skipped) {
 			continue
 		}
-		in, answer, runs, err := l.gather(ctx, c, criteria.VersionReruns)
+		in, answer, runs, err := gather(c)
 		if err != nil {
 			return fmt.Errorf("%d번째 사례: %w", i+1, err)
 		}
@@ -210,9 +297,14 @@ func collect(ctx context.Context, dir string, kind bool, stdout io.Writer) error
 		if err != nil {
 			return err
 		}
-		// 정답을 마지막에 쓴다. 정답이 있는 사례는 증거와 판정이 모두 있다.
-		if err := errors.Join(writeFile(filepath.Join(dir, "inputs", c.ID+".json"), append(data, '\n')),
-			appendJSON(filepath.Join(dir, "answers.jsonl"), answer), appendJSON(truth, c)); err != nil {
+		// 정답을 마지막에 쓴다. 앞의 쓰기가 실패하면 정답을 남기지 않아 정답이 있는 사례는 증거와 판정이 모두 있다.
+		if err := writeFile(filepath.Join(dir, "inputs", c.ID+".json"), append(data, '\n')); err != nil {
+			return err
+		}
+		if err := appendJSON(filepath.Join(dir, "answers.jsonl"), answer); err != nil {
+			return err
+		}
+		if err := appendJSON(truth, c); err != nil {
 			return err
 		}
 		if _, err := fmt.Fprintf(stdout, "%d/%d\n", i+1, len(plan)); err != nil {
@@ -231,7 +323,7 @@ func sameMeta(path string, m meta) error {
 	data = append(data, '\n')
 	old, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return writeFile(path, data)
+		return replaceFile(path, data)
 	}
 	if err == nil && string(old) != string(data) {
 		err = fmt.Errorf("%s: %w", path, errChanged)
@@ -338,8 +430,34 @@ type call struct {
 	Try       int                    `json:"try"`
 }
 
+// errUnrecorded는 호출 기록보다 모델의 답이 많은 것이다. 기록이 지워지면 상한이 처음부터 다시 시작된다.
+var errUnrecorded = errors.New("calls.jsonl에 없는 모델의 답이 있음")
+
+// recorded는 모델의 답마다 호출 기록이 하나씩 있는지 본다. 조건 A의 답은 모델을 부르지 않는다.
+func recorded(answers []failurecause.Answer, calls []call) error {
+	left := map[call]int{}
+	for _, c := range calls {
+		left[c]++
+	}
+	for _, a := range answers {
+		if a.Condition == failurecause.RulesOnly {
+			continue
+		}
+		k := call{a.Case, a.Condition, a.Try}
+		if left[k] == 0 {
+			return fmt.Errorf("%w: %s %s %d번째. 모델을 부르거나 지표를 내지 않음", errUnrecorded, a.Case, a.Condition, a.Try)
+		}
+		left[k]--
+	}
+	return nil
+}
+
+// modelEnv는 모델 명령에 늘 넘기는 환경 변수다.
+var modelEnv = []string{"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE"}
+
 // askModel은 모델 명령을 빈 폴더에서 실행한다. 명령이 저장소와 정답, 앞 호출이 남긴 파일을 보지 못하게 한다.
-func askModel(ctx context.Context, name []string, prompt string) (answer string, err error) {
+// 환경 변수는 modelEnv와 extra의 이름만 넘긴다. GitHub 토큰은 runner.Command가 먼저 빼므로 extra에 적어도 넘어가지 않는다.
+func askModel(ctx context.Context, name, extra []string, prompt string) (answer string, err error) {
 	empty, err := os.MkdirTemp("", "fc-judge")
 	if err != nil {
 		return "", err
@@ -347,6 +465,10 @@ func askModel(ctx context.Context, name []string, prompt string) (answer string,
 	defer func() { err = errors.Join(err, os.RemoveAll(empty)) }()
 	cmd := runner.Command(ctx, name[0], name[1:]...)
 	cmd.Dir, cmd.Stdin = empty, strings.NewReader(prompt)
+	cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool {
+		key, _, _ := strings.Cut(kv, "=")
+		return !slices.Contains(modelEnv, key) && !slices.Contains(extra, key)
+	})
 	raw, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("모델 명령: %w", err)
@@ -375,6 +497,9 @@ func ask(ctx context.Context, dir string, stdout io.Writer) error {
 	}
 	if now != m {
 		return fmt.Errorf("%s: %w", dir, errChanged)
+	}
+	if err := samePrompt(ctx); err != nil {
+		return err
 	}
 	path := filepath.Join(dir, "answers.jsonl")
 	answers, err := load[failurecause.Answer](path)
@@ -414,6 +539,9 @@ func ask(ctx context.Context, dir string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if err := recorded(answers, calls); err != nil {
+		return err
+	}
 	// 도중에 상한에 걸리면 일부만 판정한 조건이 남아 시작하기 전에 확인한다.
 	if len(calls)+len(jobs) > criteria.MaxCalls {
 		return fmt.Errorf("%w: 이미 부른 %d번(실패 포함)에 남은 %d번을 더하면 상한 %d번을 넘음. 모델을 부르지 않음",
@@ -424,7 +552,7 @@ func ask(ctx context.Context, dir string, stdout io.Writer) error {
 			return err
 		}
 		start := time.Now()
-		if j.a.Raw, err = askModel(ctx, criteria.JudgeCommand, j.prompt); err != nil {
+		if j.a.Raw, err = askModel(ctx, criteria.JudgeCommand, criteria.JudgeEnv, j.prompt); err != nil {
 			return err
 		}
 		j.a.TookMs = time.Since(start).Milliseconds()
@@ -465,6 +593,13 @@ func score(ctx context.Context, dir string, stdout io.Writer) error {
 	}
 	answers, err := load[failurecause.Answer](filepath.Join(dir, "answers.jsonl"))
 	if err != nil {
+		return err
+	}
+	calls, err := load[call](filepath.Join(dir, "calls.jsonl"))
+	if err != nil {
+		return err
+	}
+	if err := recorded(answers, calls); err != nil {
 		return err
 	}
 	scores, err := failurecause.Evaluate(cases, answers, criteria.Seed)

@@ -16,6 +16,7 @@ type Criteria struct {
 	MaxBlock      *float64 `yaml:"max_false_block"`
 	Model         string   `yaml:"model"`
 	JudgeCommand  []string `yaml:"judge_command"`
+	JudgeEnv      []string `yaml:"judge_env"` // 모델 명령에 더 넘길 환경 변수 이름. 비워도 됨
 	MaxCalls      int      `yaml:"max_calls"`
 	Expect        string   `yaml:"expect"`
 	PerCause      int      `yaml:"per_cause"`

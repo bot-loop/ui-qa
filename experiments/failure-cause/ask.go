@@ -14,6 +14,9 @@ import (
 //go:embed prompt.md
 var promptText string
 
+// PromptTemplate는 실행 파일에 든 prompt.md다.
+func PromptTemplate() string { return promptText }
+
 // Prompt는 조건에 맞는 증거를 붙인 글이다. 정답을 짐작할 글자가 있으면 오류다.
 func Prompt(in Input, c Condition) (string, error) {
 	in = in.For(c)
