@@ -23,8 +23,8 @@ const (
 	// leakSize는 pod-leak이 요청마다 새는 양이다.
 	leakSize = 48 << 20
 	// raceSpan은 담기 하나를 저장하는 데 걸리는 가장 긴 시간이다. 이 안에 다음 요청이 오면 겹칠 수 있다.
-	// fc-pair의 두 담기는 40~70ms 떨어져 있어 절반쯤 겹친다.
-	raceSpan = 100 * time.Millisecond
+	// fc-pair의 두 담기는 40~70ms 떨어져 있어 절반 남짓 겹친다.
+	raceSpan = 120 * time.Millisecond
 	// resetRate는 net-reset이 요청 하나를 끊는 확률이다. 브라우저는 쓰던 연결이 끊기면 한 번 다시 보내므로
 	// 이어서 두 번 끊겨야 테스트가 실패한다.
 	resetRate = 0.6
